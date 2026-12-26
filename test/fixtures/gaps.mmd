@@ -1,0 +1,8 @@
+graph LR
+  A[Start] --> D{Check}
+  D --> B[Left]
+  D -->|no| C{Only one}
+  C --> F[End node]
+  Z[Orphan]
+  L1[Ping] --> L2[Pong]
+  L2 --> L1

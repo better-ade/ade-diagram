@@ -1,0 +1,20 @@
+---
+title: Returns flow
+---
+%%{init: {"theme": "dark"}}%%
+%% a comment
+flowchart LR
+  classDef hot fill:#f00
+  subgraph shop [Web shop]
+    direction TB
+    R([Return request]):::hot -- "open ticket" --> S(Support); S -.-> T{Eligible?}
+  end
+  T == yes ==> M[(Ledger)] & N((Notify))
+  T -->|no| S
+  subgraph oos [Out of scope]
+    X[Legacy export]
+  end
+  M --- X
+  style R fill:#fff
+  linkStyle 0 stroke:red
+  click R "https://example.invalid" "open"
