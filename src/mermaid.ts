@@ -38,7 +38,7 @@ export function parseMermaid(source: string): Graph {
   const graph: Graph = { nodes: [], edges: [], subgraphs: [], ignored: [] };
   const nodes = new Map<string, Node>();
   const labelled = new Set<string>();
-  const open: { id: string; line: number }[] = [];
+  const open: { id: string; line: number; members: Set<string> }[] = [];
   let headerSeen = false;
   let row = 0;
   let line = "";
@@ -121,8 +121,7 @@ export function parseMermaid(source: string): Graph {
       nodes.set(id, found);
       graph.nodes.push(found);
     }
-    const subgraph = open.at(-1);
-    if (subgraph && found.subgraph === undefined) found.subgraph = subgraph.id;
+    open.at(-1)?.members.add(id);
     const declared = shape();
     if (declared) {
       if (labelled.has(id) && found.label !== declared.label) (found.earlierLabels ??= []).push(found.label);
@@ -220,7 +219,7 @@ export function parseMermaid(source: string): Graph {
     if (graph.subgraphs.some((s) => s.id === id)) bad("Two subgraphs have the same id.");
     const parent = open.at(-1);
     graph.subgraphs.push({ id, title, ...(parent ? { parent: parent.id } : {}) });
-    open.push({ id, line: row });
+    open.push({ id, line: row, members: new Set() });
   };
 
   const statement = () => {
@@ -232,7 +231,9 @@ export function parseMermaid(source: string): Graph {
       return subgraph();
     }
     if (keyword === "end") {
-      if (!open.pop()) bad('"end" without a subgraph.');
+      const closed = open.pop() ?? bad('"end" without a subgraph.');
+      // As in Mermaid, the first subgraph to close keeps a node, so an inner one wins over its parent.
+      for (const id of closed.members) nodes.get(id)!.subgraph ??= closed.id;
       skip();
       if (pos < line.length && line[pos] !== ";") bad('Unexpected text after "end".');
       return;

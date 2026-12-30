@@ -45,8 +45,8 @@ export function render(graph: Graph): string {
   const terminals = new Set(nodes.filter((n) => incoming.has(n.id) && out.get(n.id)!.length === 0).map((n) => n.id));
 
   // One capability per (start, end) pair, in the order first found following the source's link order.
-  const caps = new Map<string, { from: string; to: string; cases: string[] }>();
-  const onRoute = new Set<string>();
+  const caps = new Map<string, { from: string; to: string; cases: Edge[][] }>();
+  const routed = new Set<Edge>();
   let steps = 0;
   let cases = 0;
   const tooComplex = () => {
@@ -58,8 +58,8 @@ export function render(graph: Graph): string {
       const key = JSON.stringify([start, at]);
       const cap = caps.get(key) ?? { from: start, to: at, cases: [] };
       caps.set(key, cap);
-      cap.cases.push(describe(start, path, seen));
-      for (const id of seen) onRoute.add(id);
+      cap.cases.push([...path]);
+      for (const e of path) routed.add(e);
       return;
     }
     for (const e of out.get(at)!) {
@@ -72,22 +72,58 @@ export function render(graph: Graph): string {
       seen.delete(e.to);
     }
   };
-  /** The route, then every link from it back to an earlier step (each loop is noted once, not unrolled). */
-  const describe = (start: string, path: Edge[], seen: Set<string>): string => {
+  const hops = (path: Edge[]): string =>
+    path.map((e) => ` -> ${code(e.to)} (${code(e.id)}${e.label ? ` ${quote(e.label)}` : ""})`).join("");
+  /** The shortest way from a link that leaves the route back to one of its steps up to `last`. */
+  const detour = (first: Edge, position: Map<string, number>, last: number): Edge[] | undefined => {
+    const cameBy = new Map<string, Edge>([[first.to, first]]);
+    for (const id of cameBy.keys()) {
+      for (const e of out.get(id)!) {
+        const at = position.get(e.to);
+        if (at !== undefined && at <= last) {
+          const path = [e];
+          while (path[0] !== first) path.unshift(cameBy.get(path[0]!.from)!);
+          return path;
+        }
+        if (at === undefined && !cameBy.has(e.to)) cameBy.set(e.to, e);
+      }
+    }
+    return undefined;
+  };
+  /** The route, then each loop from it back to the same or an earlier step (noted once, not unrolled). */
+  const describe = (start: string, path: Edge[]): string => {
     const order = [start, ...path.map((e) => e.to)];
-    let text = code(start);
-    for (const e of path) text += ` -> ${code(e.to)} (${code(e.id)}${e.label ? ` ${quote(e.label)}` : ""})`;
+    const position = new Map(order.map((id, i) => [id, i]));
+    let text = code(start) + hops(path);
     order.forEach((id, i) => {
       for (const e of out.get(id)!) {
-        const back = order.indexOf(e.to);
-        if (seen.has(e.to) && back >= 0 && back <= i) {
+        const back = position.get(e.to);
+        if (back !== undefined && back <= i) {
           text += `; loop: ${code(e.id)}${e.label ? ` ${quote(e.label)}` : ""} from ${code(e.from)} back to ${code(e.to)}`;
+        } else if (back === undefined && !routed.has(e)) {
+          const loop = detour(e, position, i);
+          if (loop) text += `; loop: ${code(id)}${hops(loop)}`;
         }
       }
     });
     return text;
   };
   for (const s of sources) walk(s.id, s.id, [], new Set([s.id]));
+
+  /** Everything reachable from `starts` along `next`. */
+  const reach = (starts: Iterable<string>, next: Map<string, string[]>): Set<string> => {
+    const found = new Set(starts);
+    for (const id of found) for (const to of next.get(id) ?? []) found.add(to);
+    return found;
+  };
+  const forward = new Map<string, string[]>();
+  const backward = new Map<string, string[]>();
+  for (const [id, exits] of out) {
+    forward.set(id, exits.map((e) => e.to));
+    for (const e of exits) backward.set(e.to, [...(backward.get(e.to) ?? []), id]);
+  }
+  const entered = reach(sources.map((n) => n.id), forward);
+  const left = reach(terminals, backward);
 
   const actors = sources.filter((n) => n.shape !== "diamond" && n.shape !== "cylinder");
   const isActor = new Set(actors.map((n) => n.id));
@@ -112,7 +148,7 @@ export function render(graph: Graph): string {
       questions.push(`Node ${code(n.id)} was labelled more than once (${all}): which is right?`);
     }
     if (!linked.has(n.id)) questions.push(`${name(n.id)} has no links: where does it belong?`);
-    else if (!onRoute.has(n.id)) {
+    else if (!entered.has(n.id) || !left.has(n.id)) {
       questions.push(`${name(n.id)} is on no route from a start to an end: how is it entered and left?`);
     }
   }
@@ -142,7 +178,7 @@ export function render(graph: Graph): string {
       `- intent: [ASSUMPTION] ${name(cap.from)} gets to ${name(cap.to)}.`,
       `- success: [ASSUMPTION] ${name(cap.to)} is reached. Confirm whether this is a success or a failure outcome.`,
       "- cases:",
-      ...cap.cases.map((c) => `  - ${c}`),
+      ...cap.cases.map((c) => `  - ${describe(cap.from, c)}`),
     ].join("\n"),
   );
 

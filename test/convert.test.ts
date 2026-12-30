@@ -71,6 +71,49 @@ describe("graph model (CAP-1)", () => {
   });
 });
 
+describe("nested subgraph membership, as Mermaid 11.17.2 assigns it", () => {
+  const members = (body: string) =>
+    Object.fromEntries(parse(`flowchart TD\n${body}`).graph!.nodes.map((n) => [n.id, n.subgraph]));
+
+  it("a node named first in the outer subgraph belongs to the inner one that lists it", () => {
+    expect(members("subgraph outer\nA-->B\nsubgraph inner\nB\nend\nend")).toEqual({ A: "outer", B: "inner" });
+  });
+  it("the first subgraph to close keeps a node that a sibling also lists", () => {
+    expect(members("subgraph one\nA\nend\nsubgraph two\nA\nB\nend\nA-->C")).toEqual({ A: "one", B: "two", C: undefined });
+  });
+  it("so an inner out-of-scope node is a non-goal, not a system", () => {
+    const out = prompt("flowchart TD\nsubgraph outer\nA-->B[Refunds]\nsubgraph inner [Out of scope]\nB\nend\nend");
+    expect(out.split("## Non-goals")[1]!.split("## ")[0]).toContain('"Refunds"');
+    expect(out.split("## Systems and components")[1]!.split("## ")[0]).not.toContain('"Refunds"');
+  });
+});
+
+describe("a decision exit that loops back through other steps", () => {
+  const retry = "flowchart TD\nU-->V{Valid?}\nV-->|yes|D\nV-->|no|F[Fix]\nF-->|again|V";
+
+  it("is noted on the route with its label", () => {
+    expect(prompt(retry)).toContain(
+      '  - `U` -> `V` (`e1`) -> `D` (`e2` "yes"); loop: `V` -> `F` (`e3` "no") -> `V` (`e4` "again")\n',
+    );
+  });
+  it("does not ask how its steps are entered and left", () => {
+    expect(prompt(retry)).not.toContain("on no route");
+  });
+  it("still asks about a step that never gets back to an end", () => {
+    const out = prompt("flowchart TD\nU-->V{Valid?}\nV-->|yes|D\nV-->|no|F\nF-->G\nG-->F");
+    expect(out).toContain('"F" (`F`) is on no route');
+    expect(out).not.toContain("loop:");
+  });
+  it("adds no loop for an alternative route", () => {
+    expect(prompt("flowchart TD\nU-->V{Valid?}\nV-->|yes|D\nV-->|no|F\nF-->D")).not.toContain("loop:");
+  });
+  it("stays fast at the size limits", { timeout: 2000 }, () => {
+    const spine = Array.from({ length: 230 }, (_, i) => `s${i} --> s${i + 1}\ns${i + 1} --> r${i} --> s${i}`);
+    const ends = Array.from({ length: 19 }, (_, i) => `s230 --> t${i}`);
+    expect(code(`flowchart TD\nu --> s0\n${[...spine, ...ends].join("\n")}`)).toBe("converted");
+  });
+});
+
 describe("nothing is dropped (CAP-4)", () => {
   it.each(fixtures)("%s: every node, edge, subgraph and ignored directive is in the source map", (name) => {
     const g = parse(read(`${name}.mmd`)).graph!;
