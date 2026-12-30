@@ -114,6 +114,56 @@ describe("a decision exit that loops back through other steps", () => {
   });
 });
 
+describe("a flow whose every step has an incoming link", () => {
+  const section = (out: string, title: string) => out.split(`\n## ${title}\n`)[1]!.split("\n## ")[0]!;
+  const looping = "S[Start]-->C{OK?}\nC-->|no|S\nC-->|yes|D[Done]";
+  const ASKS = "No step is clearly the first";
+
+  it("starts at the first node, marked as an assumption and asked about", () => {
+    const out = prompt(`flowchart TD\n${looping}`);
+    expect(section(out, "Capabilities")).toContain('intent: [ASSUMPTION] "Start" (`S`) gets to "Done" (`D`).');
+    expect(section(out, "Capabilities")).toContain('loop: `e2` "no" from `C` back to `S`');
+    expect(section(out, "Actors")).toContain('[ASSUMPTION] "Start" (`S`)');
+    expect(section(out, "Assumptions")).toContain("[ASSUMPTION] The flow starts at `S`");
+    expect(section(out, "Assumptions")).not.toContain("no incoming link is an actor");
+    expect(section(out, "Open Questions")).toContain(`${ASKS}: does the flow start at "Start" (\`S\`)?`);
+    expect(out).not.toContain("on no route");
+  });
+  it("skips a first node that is an end", () => {
+    const out = prompt(`flowchart TD\nD[Done]\n${looping}`);
+    expect(section(out, "Capabilities")).toContain('"Start" (`S`) gets to "Done" (`D`)');
+  });
+  it("skips a first node that cannot reach an end", () => {
+    const out = prompt(`flowchart TD\nX-->Y\nY-->X\n${looping}`);
+    expect(section(out, "Capabilities")).toContain('"Start" (`S`) gets to "Done" (`D`)');
+    expect(section(out, "Open Questions")).toContain('"X" (`X`) is on no route');
+  });
+  it("still assumes a start when an unconnected node is present", () => {
+    const out = prompt(`flowchart TD\nN[Note]\n${looping}`);
+    expect(section(out, "Capabilities")).toContain('"Start" (`S`) gets to "Done" (`D`)');
+    expect(section(out, "Actors").trim()).toBe('- [ASSUMPTION] "Start" (`S`)');
+  });
+  it("lists no actor when the assumed start is a decision", () => {
+    const out = prompt("flowchart TD\nC{OK?}-->|no|F[Fix]\nF-->C\nC-->|yes|D[Done]");
+    expect(section(out, "Capabilities")).toContain('"OK?" (`C`) gets to "Done" (`D`)');
+    expect(section(out, "Assumptions")).not.toContain("is an actor");
+  });
+  it("skips an out-of-scope node", () => {
+    const out = prompt(`flowchart TD\nsubgraph out of scope\nX-->Y\nend\n${looping}`);
+    expect(section(out, "Actors").trim()).toBe('- [ASSUMPTION] "Start" (`S`)');
+  });
+  it("does not guess when another node marks the start", () => {
+    const out = prompt(`flowchart TD\n${looping}\nU-->E`);
+    expect(out).not.toContain(ASKS);
+    expect(section(out, "Capabilities")).not.toContain("`S`");
+  });
+  it("does not guess when there is no end", () => {
+    const out = prompt("flowchart TD\nA-->B\nB-->A");
+    expect(out).not.toContain(ASKS);
+    expect(section(out, "Actors").trim()).toBe("none in diagram: confirm");
+  });
+});
+
 describe("nothing is dropped (CAP-4)", () => {
   it.each(fixtures)("%s: every node, edge, subgraph and ignored directive is in the source map", (name) => {
     const g = parse(read(`${name}.mmd`)).graph!;

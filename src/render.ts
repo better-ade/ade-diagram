@@ -41,8 +41,26 @@ export function render(graph: Graph): string {
     out.get(e.from)!.push(e);
     incoming.add(e.to);
   }
-  const sources = nodes.filter((n) => !incoming.has(n.id) && out.get(n.id)!.length > 0);
   const terminals = new Set(nodes.filter((n) => incoming.has(n.id) && out.get(n.id)!.length === 0).map((n) => n.id));
+
+  /** Everything reachable from `starts` along `next`. */
+  const reach = (starts: Iterable<string>, next: Map<string, string[]>): Set<string> => {
+    const found = new Set(starts);
+    for (const id of found) for (const to of next.get(id) ?? []) found.add(to);
+    return found;
+  };
+  const forward = new Map<string, string[]>();
+  const backward = new Map<string, string[]>();
+  for (const [id, exits] of out) {
+    forward.set(id, exits.map((e) => e.to));
+    for (const e of exits) backward.set(e.to, [...(backward.get(e.to) ?? []), id]);
+  }
+  const left = reach(terminals, backward);
+
+  const unentered = nodes.filter((n) => !incoming.has(n.id) && out.get(n.id)!.length > 0);
+  // A flow that loops back to its first step has no unentered node: assume the first one that gets to an end.
+  const assumedStart = unentered.length ? undefined : nodes.find((n) => left.has(n.id) && !terminals.has(n.id));
+  const sources = assumedStart ? [assumedStart] : unentered;
 
   // One capability per (start, end) pair, in the order first found following the source's link order.
   const caps = new Map<string, { from: string; to: string; cases: Edge[][] }>();
@@ -110,20 +128,7 @@ export function render(graph: Graph): string {
   };
   for (const s of sources) walk(s.id, s.id, [], new Set([s.id]));
 
-  /** Everything reachable from `starts` along `next`. */
-  const reach = (starts: Iterable<string>, next: Map<string, string[]>): Set<string> => {
-    const found = new Set(starts);
-    for (const id of found) for (const to of next.get(id) ?? []) found.add(to);
-    return found;
-  };
-  const forward = new Map<string, string[]>();
-  const backward = new Map<string, string[]>();
-  for (const [id, exits] of out) {
-    forward.set(id, exits.map((e) => e.to));
-    for (const e of exits) backward.set(e.to, [...(backward.get(e.to) ?? []), id]);
-  }
   const entered = reach(sources.map((n) => n.id), forward);
-  const left = reach(terminals, backward);
 
   const actors = sources.filter((n) => n.shape !== "diamond" && n.shape !== "cylinder");
   const isActor = new Set(actors.map((n) => n.id));
@@ -133,6 +138,7 @@ export function render(graph: Graph): string {
 
   const questions: string[] = [];
   if (!graph.title) questions.push("The diagram has no title: what is this flow called?");
+  if (assumedStart) questions.push(`No step is clearly the first: does the flow start at ${name(assumedStart.id)}?`);
   for (const n of nodes) {
     if (n.shape === "diamond") {
       const exits = visible.filter((e) => e.from === n.id);
@@ -161,7 +167,8 @@ export function render(graph: Graph): string {
   }
 
   const assumptions = [
-    actors.length && "A node with no incoming link is an actor.",
+    assumedStart && `The flow starts at ${code(assumedStart.id)}, the first node in the diagram that leads to an end.`,
+    actors.length && (assumedStart ? "The node the flow starts at is an actor." : "A node with no incoming link is an actor."),
     terminals.size && "A node with no outgoing link is a success or failure outcome.",
     entities.some((n) => !outOfScope(n)) && "A cylinder is an entity or data store.",
     boundaries.length && "A subgraph is a system boundary.",
