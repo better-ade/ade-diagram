@@ -1,0 +1,23 @@
+{
+  "name": "ade-diagram-app",
+  "version": "0.0.0",
+  "description": "Draw a workflow and get a draft spec prompt. Runs in the browser, offline.",
+  "license": "MIT",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "typecheck": "tsc --noEmit",
+    "build": "vite build",
+    "e2e": "playwright test"
+  },
+  "dependencies": {
+    "@maxgraph/core": "0.25.4"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.66.1",
+    "@types/node": "^22.20.8",
+    "typescript": "^5.9.3",
+    "vite": "^8.4.6"
+  }
+}
