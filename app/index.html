@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Workflow to spec prompt</title>
+    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M1 2h14v5H1zM1 9h14v5H1z' fill='%230d7680'/%3E%3C/svg%3E" />
+    <link rel="stylesheet" href="/src/style.css" />
+  </head>
+  <body>
+    <main>
+      <header>
+        <h1>Workflow to spec prompt</h1>
+        <p>Draw who does what, from start to end. The draft spec prompt is written as you draw.</p>
+        <div class="row" id="examples" role="group" aria-label="Open a workflow"></div>
+      </header>
+      <div class="work">
+        <section aria-label="Workflow">
+          <div class="row">
+            <label class="title">Title <input id="title" autocomplete="off" placeholder="Name this workflow" /></label>
+            <div class="switch" role="group" aria-label="How to edit">
+              <button id="draw" aria-pressed="true">Draw</button><button id="type" aria-pressed="false">Type</button>
+            </div>
+          </div>
+          <div id="drawing">
+            <div class="row tools" role="group" aria-label="Add">
+              <button data-add="start">+ Start</button>
+              <button data-add="step">+ Step</button>
+              <button data-add="decision">+ Decision</button>
+              <button data-add="data">+ Data</button>
+              <button data-add="end">+ End</button>
+              <button id="lane">+ Lane</button>
+              <button id="scope">+ Out of scope</button>
+            </div>
+            <div class="row tools" role="group" aria-label="Edit">
+              <button id="link" aria-pressed="false">Link</button>
+              <button id="rename">Rename</button>
+              <button id="delete">Delete</button>
+              <button id="undo">Undo</button>
+              <button id="redo">Redo</button>
+              <button id="tidy">Tidy up</button>
+            </div>
+            <div id="canvas" role="application" aria-label="Workflow drawing"></div>
+            <p id="hint" aria-live="polite"></p>
+          </div>
+          <div id="typing" hidden>
+            <textarea id="source" aria-label="Mermaid text" spellcheck="false"></textarea>
+            <p>Mermaid flowchart text. A subgraph with an id like <code>lane1</code> is a person or team.</p>
+          </div>
+        </section>
+        <section aria-label="Draft spec prompt">
+          <div class="row">
+            <h2>Draft spec prompt</h2>
+            <span class="row">
+              <button id="copy-text">Copy Mermaid</button>
+              <button id="copy" class="main">Copy prompt</button>
+            </span>
+          </div>
+          <p id="status" role="status"></p>
+          <pre id="prompt" tabindex="0"></pre>
+        </section>
+      </div>
+      <footer>
+        Everything stays in this browser. Drawing canvas: maxGraph (Apache-2.0),
+        <a href="./THIRD-PARTY-NOTICES.txt">third-party notices</a>.
+      </footer>
+    </main>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

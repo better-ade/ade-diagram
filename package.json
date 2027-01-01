@@ -1,6 +1,6 @@
 {
   "name": "ade-diagram",
-  "version": "0.1.1",
+  "version": "0.2.0",
   "description": "Turn a Mermaid flowchart into a draft spec prompt. Deterministic, offline, no dependencies.",
   "license": "MIT",
   "private": true,

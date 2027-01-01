@@ -14,4 +14,9 @@ jobs:
         with:
           node-version: 22
           cache: npm
-      - run: npm ci && npx tsc --noEmit && npx vitest run && npm run build
+          cache-dependency-path: |
+            package-lock.json
+            app/package-lock.json
+      - run: |
+          npm ci && npx tsc --noEmit && npx vitest run && npm run build &&
+            cd app && npm ci && npm run typecheck && npm run e2e

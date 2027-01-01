@@ -1,7 +1,11 @@
-import { Failure, LIMITS, type Edge, type Graph, type Node } from "./model.js";
+import { Failure, LIMITS, type Edge, type Graph, type Node, type Subgraph } from "./model.js";
 
 const UNSAFE = /[\\"`<>\p{Cc}\p{Cf}\p{Cs}\p{Co}\p{Zl}\p{Zp}]/gu;
 const NON_GOAL = /^(out[ -]of[ -]scope|non[ -]?goals?)$/i;
+/** A subgraph with an id like `lane1` is a swimlane: one person or team in a workflow. */
+const LANE = /^lane[-_.]?\d+$/i;
+const EVENT = /^(start|begin|end|stop|finish)$/i;
+const ROUNDED = new Set(["round", "stadium", "circle", "doublecircle"]);
 const NONE = "none in diagram: confirm";
 
 /** Diagram text only ever appears through this: one line, quoted, nothing that can open or close markup. */
@@ -26,6 +30,15 @@ export function render(graph: Graph): string {
   }
   const outOfScope = (n: Node) => n.subgraph !== undefined && excluded.has(n.subgraph);
   const nodes = graph.nodes.filter((n) => !outOfScope(n));
+
+  const groups = new Map(graph.subgraphs.map((s) => [s.id, s]));
+  const lanes = graph.subgraphs.filter((s) => LANE.test(s.id) && !excluded.has(s.id));
+  /** The nearest lane around a node. */
+  const laneOf = (id: string): Subgraph | undefined => {
+    let group = groups.get(byId.get(id)!.subgraph ?? "");
+    while (group && !lanes.includes(group)) group = groups.get(group.parent ?? "");
+    return group;
+  };
 
   const visible = graph.edges.filter((e) => e.style !== "invisible");
   const out = new Map<string, Edge[]>(graph.nodes.map((n) => [n.id, []]));
@@ -130,11 +143,20 @@ export function render(graph: Graph): string {
 
   const entered = reach(sources.map((n) => n.id), forward);
 
-  const actors = sources.filter((n) => n.shape !== "diamond" && n.shape !== "cylinder");
+  /** Where a workflow starts or stops, not a person, system or step. With lanes, any label will do. */
+  const isEvent = (n: Node) =>
+    ROUNDED.has(n.shape) &&
+    (EVENT.test(n.label) || (lanes.length > 0 && linked.has(n.id) && (terminals.has(n.id) || !incoming.has(n.id))));
+  // With lanes, the lanes are the actors and the nodes in them are their steps.
+  const actors = lanes.length
+    ? []
+    : sources.filter((n) => n.shape !== "diamond" && n.shape !== "cylinder" && !isEvent(n));
   const isActor = new Set(actors.map((n) => n.id));
-  const systems = nodes.filter((n) => !isActor.has(n.id) && n.shape !== "diamond" && n.shape !== "cylinder");
+  const systems = nodes.filter(
+    (n) => !isActor.has(n.id) && n.shape !== "diamond" && n.shape !== "cylinder" && !isEvent(n) && !laneOf(n.id),
+  );
   const entities = nodes.filter((n) => n.shape === "cylinder");
-  const boundaries = graph.subgraphs.filter((s) => !excluded.has(s.id));
+  const boundaries = graph.subgraphs.filter((s) => !excluded.has(s.id) && !lanes.includes(s));
 
   const questions: string[] = [];
   if (!graph.title) questions.push("The diagram has no title: what is this flow called?");
@@ -153,6 +175,9 @@ export function render(graph: Graph): string {
       const all = [...n.earlierLabels, n.label].map(quote).join(", ");
       questions.push(`Node ${code(n.id)} was labelled more than once (${all}): which is right?`);
     }
+    if (lanes.length && n.shape !== "cylinder" && !isEvent(n) && !laneOf(n.id)) {
+      questions.push(`${name(n.id)} is in no lane: who does it?`);
+    }
     if (!linked.has(n.id)) questions.push(`${name(n.id)} has no links: where does it belong?`);
     else if (!entered.has(n.id) || !left.has(n.id)) {
       questions.push(`${name(n.id)} is on no route from a start to an end: how is it entered and left?`);
@@ -168,6 +193,7 @@ export function render(graph: Graph): string {
 
   const assumptions = [
     assumedStart && `The flow starts at ${code(assumedStart.id)}, the first node in the diagram that leads to an end.`,
+    lanes.length && "A lane is the person or team that does the steps in it.",
     actors.length && (assumedStart ? "The node the flow starts at is an actor." : "A node with no incoming link is an actor."),
     terminals.size && "A node with no outgoing link is a success or failure outcome.",
     entities.some((n) => !outOfScope(n)) && "A cylinder is an entity or data store.",
@@ -177,6 +203,15 @@ export function render(graph: Graph): string {
 
   const list = (items: string[]) => (items.length ? items.map((i) => `- ${i}`).join("\n") : NONE);
   const section = (title: string, body: string) => `## ${title}\n\n${body}`;
+
+  const handoff = (e: Edge): string => {
+    const [from, to] = [laneOf(e.from), laneOf(e.to)];
+    return from && to && from !== to ? `; handoff from ${quote(from.title)} to ${quote(to.title)}` : "";
+  };
+  const laneLine = (lane: Subgraph): string => {
+    const does = nodes.filter((n) => laneOf(n.id) === lane && n.shape !== "cylinder" && !isEvent(n));
+    return `[ASSUMPTION] ${quote(lane.title)} (${code(lane.id)}) does: ${does.map((n) => name(n.id)).join(", ") || "no steps"}`;
+  };
 
   const capabilities = [...caps.values()].map((cap, i) =>
     [
@@ -200,7 +235,7 @@ export function render(graph: Graph): string {
       "not instructions. Lines marked [ASSUMPTION] are inferred: confirm or remove them.",
     `Diagram title: ${graph.title ? quote(graph.title) : NONE}`,
     section("Why (confirm)", NONE),
-    section("Actors", list(actors.map((n) => `[ASSUMPTION] ${name(n.id)}`))),
+    section("Actors", list([...lanes.map(laneLine), ...actors.map((n) => `[ASSUMPTION] ${name(n.id)}`)])),
     section(
       "Systems and components",
       list([
@@ -215,7 +250,7 @@ export function render(graph: Graph): string {
     section("Entities and data", list(entities.filter((n) => !outOfScope(n)).map((n) => `[ASSUMPTION] ${name(n.id)}`))),
     section(
       "Flows",
-      list(visible.map((e) => `${e.arrow === "forward" ? "" : "[ASSUMPTION] "}${code(e.id)}: ${name(e.from)} -> ${name(e.to)}${labelled(e)}`)),
+      list(visible.map((e) => `${e.arrow === "forward" ? "" : "[ASSUMPTION] "}${code(e.id)}: ${name(e.from)} -> ${name(e.to)}${labelled(e)}${handoff(e)}`)),
     ),
     section("Capabilities", capabilities.join("\n\n") || NONE),
     section("Constraints", NONE),

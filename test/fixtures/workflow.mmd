@@ -1,0 +1,23 @@
+---
+title: "Leave request"
+---
+flowchart LR
+  subgraph lane1["Employee"]
+    s(["Start"])
+    ask["Ask for leave"]
+    told["Read the reason"]
+  end
+  subgraph lane2["Manager"]
+    ok{"Approved?"}
+  end
+  subgraph lane3["HR"]
+    book["Book the days"]
+    cal[("Leave calendar")]
+    e(["End"])
+  end
+  s --> ask
+  ask --> ok
+  ok -->|"yes"| book
+  ok -->|"no"| told
+  book --> cal
+  cal --> e

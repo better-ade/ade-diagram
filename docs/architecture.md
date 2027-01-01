@@ -1,6 +1,7 @@
 # Architecture
 
-One package at the repo root. No runtime dependencies.
+Two packages. The converter is at the repo root and has no runtime dependencies. The workflow app is in `app/`, has its
+own `package.json` and lockfile, and imports the converter's source. Nothing in the root depends on `app/`.
 
 ```
 source text -> src/mermaid.ts (strict flowchart reader) -> Graph (src/model.ts) -> src/render.ts -> prompt
@@ -14,15 +15,31 @@ source text -> src/mermaid.ts (strict flowchart reader) -> Graph (src/model.ts) 
 - **Own reader, not Mermaid's parser.** `mermaid@11.17.2` in plain Node fails with
   `DOMPurify.addHook is not a function` (tried 2026-12-26), so it needs a DOM. The trade-off: a valid Mermaid
   construct the reader does not know returns `INVALID_SYNTAX` or `UNSUPPORTED_SYNTAX`, never a partial prompt.
-- No third-party code is vendored. If Phase 2 embeds draw.io or maxGraph (Apache-2.0), keep their LICENSE and
-  NOTICE files.
+- No third-party code is vendored. The app's build contains maxGraph (Apache-2.0); its LICENSE and NOTICE text ship in
+  `app/public/THIRD-PARTY-NOTICES.txt`. Update that file when the maxGraph version changes.
+
+## Workflow app (`app/`)
+
+```
+canvas (src/editor.ts, maxGraph) -> Graph -> src/write.ts -> Mermaid text -> convert() -> prompt
+typed Mermaid text -> parse() -> Graph -> src/layout.ts -> canvas
+```
+
+- The Mermaid text is the document: it is what is saved in the browser, copied, and converted. The app holds no
+  conversion logic. Positions are not saved; `layout()` places the shapes again when text is opened.
+- `write.ts` and `layout.ts` are pure and tested without a browser. `parse(write(graph))` gives the same graph, except
+  that a label's double quotes and backticks become single quotes, and a backslash in the title becomes a slash.
+- Labels are drawn as SVG text, never as HTML. The app makes no network calls of its own.
 
 ## Verification command
 
-Approved by the owner on 2026-12-26. From the repo root, must exit 0:
+Approved by the owner on 2026-12-26; the app's part added with approval on 2027-01-01. From the repo root, must exit 0
+(the browser tests need Google Chrome):
 
 ```sh
-npm ci && npx tsc --noEmit && npx vitest run && npm run build
+npm ci && npx tsc --noEmit && npx vitest run && npm run build &&
+  cd app && npm ci && npm run typecheck && npm run e2e
 ```
 
-Golden fixtures in `test/fixtures/` are compared byte for byte.
+Golden fixtures in `test/fixtures/` are compared byte for byte. `vitest` also runs the unit tests in
+`app/test/`, and `npm run e2e` builds the app before testing it.

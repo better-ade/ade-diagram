@@ -247,3 +247,62 @@ describe("hostile diagram text stays quoted data", () => {
     expect(prompt('flowchart TD\nA["a \\ b `c`"]')).toContain('"a \\u005c b \\u0060c\\u0060"');
   });
 });
+
+describe("workflows: lanes, Start and End (CAP-7)", () => {
+  const section = (text: string, title: string) => text.split(`## ${title}\n\n`)[1]!.split("\n\n## ")[0]!;
+  const lanes = 'flowchart LR\nsubgraph lane1["Buyer"]\nS([Start])\nA[Pay]\nend\nsubgraph lane2["Shop"]\nB[Ship]\nE([End])\nend\nS-->A-->B-->E';
+
+  it("reads a lane as an actor with its steps, not as a system boundary", () => {
+    const text = prompt(lanes);
+    expect(section(text, "Actors")).toBe(
+      '- [ASSUMPTION] "Buyer" (`lane1`) does: "Pay" (`A`)\n- [ASSUMPTION] "Shop" (`lane2`) does: "Ship" (`B`)',
+    );
+    expect(section(text, "Systems and components")).toBe("none in diagram: confirm");
+    expect(text).not.toContain("A node with no incoming link is an actor.");
+    expect(text).not.toContain("system boundary");
+  });
+
+  it("marks a link between lanes as a handoff, and only that one", () => {
+    const flows = section(prompt(lanes), "Flows").split("\n");
+    expect(flows.map((l) => l.includes("handoff"))).toEqual([false, true, false]);
+    expect(flows[1]).toContain('handoff from "Buyer" to "Shop"');
+  });
+
+  it("asks who does a step that is in no lane", () => {
+    const text = prompt(lanes + "\nB-->L[Label]-->E");
+    expect(section(text, "Open Questions")).toContain('"Label" (`L`) is in no lane: who does it?');
+    expect(section(text, "Open Questions")).not.toContain('"Start"');
+  });
+
+  it("finds the lane through a group inside it", () => {
+    const text = prompt('flowchart LR\nsubgraph lane1[Buyer]\nsubgraph box[Online]\nA[Pay]\nend\nend\nA-->B[Done]');
+    expect(section(text, "Actors")).toBe('- [ASSUMPTION] "Buyer" (`lane1`) does: "Pay" (`A`)');
+    expect(section(text, "Systems and components")).toContain('system boundary "Online" (`box`) inside `lane1`');
+  });
+
+  it("says so when a lane has no steps", () => {
+    expect(section(prompt(lanes + "\nsubgraph lane3[Bank]\nend"), "Actors")).toContain('"Bank" (`lane3`) does: no steps');
+  });
+
+  it("does not read Start and End as people or systems without lanes either", () => {
+    const text = prompt("flowchart LR\nS([Start])-->A[Pay]-->E((End))");
+    expect(section(text, "Actors")).toBe("none in diagram: confirm");
+    expect(section(text, "Systems and components")).toBe('- [ASSUMPTION] "Pay" (`A`)');
+  });
+
+  it("keeps an out-of-scope lane out of the actors", () => {
+    const text = prompt(lanes + "\nsubgraph lane3[Out of scope]\nR[Refund]\nend");
+    expect(section(text, "Actors")).not.toContain("lane3");
+    expect(section(text, "Non-goals")).toContain('"Refund" (`R`)');
+  });
+
+  it("leaves diagrams without lanes alone: other ids and plain boxes named Start", () => {
+    const text = prompt("flowchart LR\nsubgraph laneway[Shop]\nS[Start]\nend\nS-->E[End]");
+    expect(section(text, "Actors")).toBe('- [ASSUMPTION] "Start" (`S`)');
+    expect(section(text, "Systems and components")).toContain('system boundary "Shop" (`laneway`)');
+  });
+
+  it("quotes lane titles", () => {
+    expect(prompt('flowchart LR\nsubgraph lane1["`x`<b>"]\nA-->B\nend')).not.toContain("<b>");
+  });
+});
