@@ -33,16 +33,13 @@ typed Mermaid text -> parse() -> Graph -> src/layout.ts -> canvas
 
 ## Verification command
 
-Approved by the owner on 2026-12-26. From the repo root, must exit 0:
+Approved by the owner on 2026-12-26; the app's part added with approval on 2027-01-01. From the repo root, must exit 0
+(the browser tests need Google Chrome):
 
 ```sh
-npm ci && npx tsc --noEmit && npx vitest run && npm run build
+npm ci && npx tsc --noEmit && npx vitest run && npm run build &&
+  cd app && npm ci && npm run typecheck && npm run e2e
 ```
 
-Golden fixtures in `test/fixtures/` are compared byte for byte. The unit tests in `app/test/` run here too.
-
-The app's own type check, build and browser tests are not part of this command yet. Run them from `app/` (needs Chrome):
-
-```sh
-npm ci && npm run typecheck && npm run e2e
-```
+Golden fixtures in `test/fixtures/` are compared byte for byte. `vitest` also runs the unit tests in
+`app/test/`, and `npm run e2e` builds the app before testing it.
