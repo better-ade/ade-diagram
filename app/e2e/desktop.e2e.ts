@@ -134,7 +134,11 @@ test("a diagram at the converter's size limit still draws and edits", async ({ p
   await app.open();
   await app.press("Type");
   const links = Array.from({ length: 1000 }, (_, i) => `n${i % 500}-->n${(i * 7 + 1) % 500}`);
-  await page.locator("#source").fill("flowchart LR\n" + links.join("\n"));
+  // One input event, as a paste gives. fill() sends one or more per line, so it would convert the text 2,000 times.
+  await page.locator("#source").evaluate((box: HTMLTextAreaElement, text) => {
+    box.value = text;
+    box.dispatchEvent(new Event("input", { bubbles: true }));
+  }, "flowchart LR\n" + links.join("\n"));
   await app.press("Draw");
   await expect(app.label("n499")).toBeAttached();
   await app.press("+ Lane");
