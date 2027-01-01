@@ -8,6 +8,8 @@ import { convert } from "ade-diagram";
 const { prompt, error } = convert("flowchart TD\n  U[Customer] --> API[Order API]");
 ```
 
+To draw a workflow instead of writing Mermaid, run the app: `cd app && npm ci && npm run dev`.
+
 - Contract and errors: `docs/surfaces.md`
 - Design and verification command: `docs/architecture.md`
 - Example: `test/fixtures/order-submission.mmd` and its `.prompt.md`

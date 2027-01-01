@@ -29,6 +29,18 @@ Questions, Source map). Wording inside sections may change between releases, so 
 
 `parse(source)` returns the graph model (`{ graph }` or `{ error }`); it is not needed by surfaces.
 
+## Workflows: lanes, Start and End
+
+- A subgraph whose id is `lane` and a number (`lane1`, `lane-2`) is a person or team. They become the actors, with the
+  steps in their lane, and a link between two lanes is a handoff. Any other subgraph is a system boundary.
+- A round, stadium or circle node labelled Start, Begin, End, Stop or Finish is an event, not an actor or a system. In
+  a diagram with lanes, so is any round node that starts or ends the flow.
+- Example: `test/fixtures/workflow.mmd` and its `.prompt.md`.
+
+## Workflow app (`app/`)
+
+Draw a workflow or type Mermaid; the prompt is written as you go. Run it with `npm ci && npm run dev` in `app/`.
+
 ## ade-terminal "Spec this diagram" (CAP-6, built in the ade-terminal repo)
 
 1. Call `convert` on the current editor content, unsaved changes included.
