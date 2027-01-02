@@ -2,7 +2,7 @@ import { readdirSync, readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { convert, parse, type Graph } from "../../src/index.js";
 import { layout, route, type Box } from "../src/layout.js";
-import { write } from "../src/write.js";
+import { losses, plain, write } from "../src/write.js";
 
 const dir = new URL("../../test/fixtures/", import.meta.url);
 const fixtures = readdirSync(dir).filter((f) => f.endsWith(".mmd")).map((f) => [f, readFileSync(new URL(f, dir), "utf8")] as const);
@@ -47,9 +47,126 @@ describe("write", () => {
   });
 
   it("turns double quotes, backticks and line breaks into plain text, and names an empty label", () => {
+    expect(write({ nodes: [{ id: "a", label: "x<br/>y", shape: "rect" }], edges: [], subgraphs: [] })).toContain('"x y"');
     const back = graphOf(write({ nodes: [{ id: "a", label: '`a` "b"\n"] --> x', shape: "rect" }, { id: "b", label: " ", shape: "rect" }], edges: [], subgraphs: [] }));
     expect(back.nodes.map((n) => n.label)).toEqual(["'a' 'b' '] --> x", "Untitled"]);
   });
+
+  it.each(["subgraph", "direction", "style", "classDef", "class", "linkStyle", "click", "accTitle", "accDescr"])(
+    "renames a shape called %s, which could not be read back", (id) => {
+      const source = `flowchart LR\nA --> ${id}{Yes?} --> B\n${id}_[taken]`;
+      const back = graphOf(write(graphOf(source)));
+      expect(back.ignored).toEqual([]);
+      expect(back.nodes.find((n) => n.label === "Yes?")).toMatchObject({ id: `${id}__`, shape: "diamond" });
+      expect(back.edges.map((e) => [e.from, e.to])).toEqual([["A", `${id}__`], [`${id}__`, "B"]]);
+      expect(losses(source)).toEqual(["shape ids that are Mermaid words"]);
+    });
+
+  it("reads back a drawing with every shape deleted", () => {
+    const empty: Omit<Graph, "ignored"> = { direction: "LR", nodes: [], edges: [], subgraphs: [{ id: "lane1", title: "Clerk" }] };
+    expect(graphOf(write(empty))).toEqual({ ...empty, ignored: [] });
+    expect(graphOf(write({ nodes: [], edges: [], subgraphs: [] })).nodes).toEqual([]);
+    expect(convert(write(empty)).error?.code).toBe("EMPTY_INPUT");
+  });
+});
+
+describe("losses", () => {
+  it.each([
+    ["flowchart LR\n %% why\n A-->B", "comments"],
+    ["flowchart LR\nA-->B\nstyle A fill:#fff", "styling, click actions and settings"],
+    ["flowchart LR\nA:::big-->B", "styling, click actions and settings"],
+    ["%%{init: {}}%%\nflowchart LR\nA-->B", "styling, click actions and settings"],
+    ['flowchart LR\nA["one<br/>two"]', "line breaks in labels"],
+    ['flowchart LR\nA["`**one**`"]', "Markdown in labels"],
+    ["flowchart LR\nA--xB", "circle and cross arrow ends"],
+    ["flowchart LR\nA --o B", "circle and cross arrow ends"],
+    ...["A o--> B", "A x--> B", "A[a]o-->B", "A o--- B", "A o-. hi .-> B", "A x== hi ==> B"].map((l) => ["flowchart LR\n" + l, "circle and cross arrow ends"]),
+    ...["A <--- B", "A <=== B", "A <-.- B", "A <-- hi --- B", "A <-- t --- B --> C", "A <== t === B ==> C", "A <-. t .- B -.-> C"].map((l) => ["flowchart LR\n" + l, "arrowheads that Mermaid does not draw"]),
+    ['flowchart LR\nA["run `ls` now"]', "some characters in labels or the title"],
+    ["flowchart LR\nA[run `ls`]", "some characters in labels or the title"],
+    ['flowchart LR\nA["a    b"]', "some characters in labels or the title"],
+    ['flowchart LR\nA[" "]', "some characters in labels or the title"],
+    ['flowchart LR\nsubgraph lane1[" "]\nA\nend', "some characters in labels or the title"],
+    ["flowchart LR\nA -->|`x`| B", "some characters in labels or the title"],
+    ["---\ntitle: C:\\temp\n---\nflowchart LR\nA", "some characters in labels or the title"],
+    ['---\ntitle: The "best" one\n---\nflowchart LR\nA', "some characters in labels or the title"],
+    ["---\ntitle: a\ntitle: b\n---\nflowchart LR\nA", "all but the last title"],
+    ["flowchart-elk LR\nA-->B", "the ELK layout"],
+    ["\uFEFFflowchart-elk LR\nA-->B", "the ELK layout"],
+    ["\uFEFF%% c\nflowchart LR\nA-->B", "comments"],
+    ["\u00a0%% c\r\nflowchart LR\r\nA-->B", "comments"],
+    ["\uFEFF\n---\r\ntitle: a\r\ntitle: b\r\n---\r\nflowchart LR\r\nA", "all but the last title"],
+    ["flowchart LR\n" + Array.from({ length: 30 }, (_, i) => `${"n".repeat(60)}${i}`).join(" & ") + " --> " + Array.from({ length: 30 }, (_, i) => `${"m".repeat(60)}${i}`).join(" & "),
+      "everything: written out in full, this diagram is too large to open again"],
+    ["flowchart LR\nA---->B", "link lengths"],
+    ["flowchart LR\nA-..->B", "link lengths"],
+    ["flowchart LR\nA[one]-->B\nA[two]", "labels a later line replaces"],
+  ])("%s: %s", (source, lost) => expect(losses(source)).toEqual([lost]));
+
+  it.each(samples)("%s: nothing once the canvas has written it", (_, source) => {
+    expect(losses(write(graphOf(source)))).toEqual([]);
+  });
+  it("does not take a label or a title for one", () => {
+    expect(losses('---\ntitle: a\n---\nflowchart LR\nA["--x ----> %% style"] -->|"==o"| B\nB---C\nC-.->A\nA==>C')).toEqual([]);
+    expect(losses("flowchart LR\nA --> x-->B\nx-->B\nA & o-->B\nfoo-->box-->B\nA<-->B\nA<-. hi .->B\nA <== hi ==> B\nA <--> B --- C")).toEqual([]);
+  });
+  it("random diagrams: what is written opens again as it was, and nothing changes without being named", () => {
+    let seed = 7;
+    const r = (n: number) => (seed = (seed * 1103515245 + 12345) % 2147483648) % n;
+    const pick = (from: string[]) => from[r(from.length)]!;
+    const ids = ["A", "x", "o", "style", "class", "click", "direction", "subgraph", "a-b", "n1", "foo"];
+    const boxes = ["", "[x]", "{y?}", '["a  b"]', '(["`m`"])', "[run `ls`]", '[" "]', ">z]", '["one<br>two"]'];
+    const links = ["-->", "---", "o--o", "x-->", "<-->", "<---", "-.->", "<-.->", "==>", "~~~", "-- hi -->", "-->|q|", "<-- t ---", "o-. h .->", "---->"];
+    const graph = (g: Graph) => JSON.stringify([g.nodes.map((n) => JSON.stringify([n.id, n.label, n.shape, n.subgraph])).sort(), g.edges, g.subgraphs, g.ignored]);
+    let [read, whole] = [0, 0];
+    for (let i = 0; i < 4000; i++) {
+      const line = () => Array.from({ length: 1 + r(3) }, () => pick(ids) + pick(boxes)).reduce((a, b) => a + pick([" ", ""]) + pick(links) + pick([" ", ""]) + b);
+      const lines = Array.from({ length: 1 + r(3) }, line);
+      const source = ["flowchart LR", ...(r(3) ? lines : ["subgraph lane7[T]", ...lines, "end"])].join("\n");
+      const before = parse(source).graph;
+      if (!before) continue;
+      read++;
+      const written = write(before);
+      expect(write(graphOf(written)), source).toBe(written);
+      expect(losses(written), source).toEqual([]);
+      if (losses(source).length) continue;
+      whole++;
+      expect(graph(graphOf(written)), source).toBe(graph(before));
+    }
+    expect(read).toBeGreaterThan(1000);
+    expect(whole).toBeGreaterThan(100);
+  });
+  it("is quick on text made to be slow", () => {
+    const start = performance.now();
+    for (const pad of ["\n", " \n", " ", "%%\n"]) losses(pad.repeat(30) + "flowchart LR\nA-->B");
+    for (const pad of ["\n", " \n", "%%\n"]) losses(pad.repeat(20000) + "flowchart LR\nA-->B");
+    expect(performance.now() - start).toBeLessThan(1000);
+  });
+  it.each([
+    ["dots", ".".repeat(60000)],
+    ["one opener and dots", "<-. " + ".".repeat(60000)],
+    ["openers and dots", "<-. ".repeat(50) + ".".repeat(10000)],
+    ["dotted openers", "<-. ".repeat(15000)],
+    ["thick openers", "<== ".repeat(15000)],
+    ["plain openers", "<-- ".repeat(15000)],
+    ["dashes", "-".repeat(60000)],
+    ["equals signs", "=".repeat(60000)],
+    ["tildes", "~".repeat(60000)],
+    ["line breaks", "<br ".repeat(15000)],
+    ["quotes", '"'.repeat(60000)],
+    ["spaces", "a" + " ".repeat(60000) + "b"],
+  ])("is quick on a comment or a label full of %s", (_, fill) => {
+    const start = performance.now();
+    losses(`flowchart LR\nA-->B\n%% ${fill}`);
+    losses(`flowchart LR\nA[${fill}]-->B`);
+    expect(performance.now() - start).toBeLessThan(500);
+  });
+  it("names the ELK layout after a no-break space", () => expect(losses("\u00A0flowchart-elk LR\nA-->B")).toContain("the ELK layout"));
+  it("keeps a label with one line break inside another", () => {
+    const back = parse(write(graphOf('flowchart LR\nA["x"]')).replace("x", plain("<br<br>>"))).graph!;
+    expect(back.nodes[0]!.label).toBe("br >");
+  });
+  it("says nothing about text that cannot be read", () => expect(losses("flowchart LR\nA -->")).toEqual([]));
 });
 
 describe("layout", () => {

@@ -26,7 +26,7 @@ test("builds a workflow from nothing: lanes, steps, decision, Start and End", as
   await app.press("+ Decision");
   await app.name("Card ok?");
   await app.press("+ End");
-  await page.locator("#title").fill("Checkout");
+  await page.getByLabel("Title").fill("Checkout");
   const text = await app.text();
   expect(text).toContain('title: "Checkout"');
   for (const l of ["Start", "Pay", "Card ok?", "End"]) expect(await app.laneOf(l)).toBe("Buyer");
@@ -62,7 +62,7 @@ test("dragging from the arrow links two steps; the keyboard deletes and undoes",
   const before = await app.text();
   const [x, y] = await app.centre("Book the days");
   await page.mouse.move(x, y, { steps: 3 });
-  const icon = page.locator('#canvas image[*|href^="data:image/svg"], #canvas img[src^="data:image/svg"]').first();
+  const icon = page.locator('.wf-canvas image[*|href^="data:image/svg"], .wf-canvas img[src^="data:image/svg"]').first();
   const b = (await icon.boundingBox())!;
   await app.drag([b.x + 12, b.y + 12], await app.centre("Read the reason"));
   expect((await app.text()).split("-->").length).toBe(before.split("-->").length + 1);
@@ -180,4 +180,14 @@ test("a decision's yes and no are both readable", async () => {
     const [yes, no] = [(await app.label("yes").boundingBox())!, (await app.label("no").boundingBox())!];
     expect(Math.abs(yes.x - no.x) > yes.width || Math.abs(yes.y - no.y) > yes.height, name).toBe(true);
   }
+});
+
+test("an example opened from Type is drawn at the same size as from Draw", async () => {
+  await app.open("Fix and retry");
+  const width = async () => (await app.label("Merge").boundingBox())!.width;
+  const before = await width();
+  await app.press("Leave request");
+  await app.press("Type");
+  await app.press("Fix and retry");
+  expect(await width()).toBeCloseTo(before, 1);
 });

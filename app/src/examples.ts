@@ -1,11 +1,8 @@
+import { NEW_WORKFLOW } from "./canvas.js";
 import leave from "../../test/fixtures/workflow.mmd?raw";
 
 export const EXAMPLES: [name: string, text: string][] = [
-  ["New workflow", `flowchart LR
-  subgraph lane1["Person or team"]
-    n1(["Start"])
-  end
-`],
+  ["New workflow", NEW_WORKFLOW],
   ["Leave request", leave],
   ["Order submission", `---
 title: Order submission

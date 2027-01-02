@@ -17,32 +17,12 @@
       <div class="work">
         <section aria-label="Workflow">
           <div class="row">
-            <label class="title">Title <input id="title" autocomplete="off" placeholder="Name this workflow" /></label>
+            <h2>Workflow</h2>
             <div class="switch" role="group" aria-label="How to edit">
               <button id="draw" aria-pressed="true">Draw</button><button id="type" aria-pressed="false">Type</button>
             </div>
           </div>
-          <div id="drawing">
-            <div class="row tools" role="group" aria-label="Add">
-              <button data-add="start">+ Start</button>
-              <button data-add="step">+ Step</button>
-              <button data-add="decision">+ Decision</button>
-              <button data-add="data">+ Data</button>
-              <button data-add="end">+ End</button>
-              <button id="lane">+ Lane</button>
-              <button id="scope">+ Out of scope</button>
-            </div>
-            <div class="row tools" role="group" aria-label="Edit">
-              <button id="link" aria-pressed="false">Link</button>
-              <button id="rename">Rename</button>
-              <button id="delete">Delete</button>
-              <button id="undo">Undo</button>
-              <button id="redo">Redo</button>
-              <button id="tidy">Tidy up</button>
-            </div>
-            <div id="canvas" role="application" aria-label="Workflow drawing"></div>
-            <p id="hint" aria-live="polite"></p>
-          </div>
+          <div id="drawing"></div>
           <div id="typing" hidden>
             <textarea id="source" aria-label="Mermaid text" spellcheck="false"></textarea>
             <p>Mermaid flowchart text. A subgraph with an id like <code>lane1</code> is a person or team.</p>

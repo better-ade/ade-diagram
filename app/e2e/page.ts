@@ -11,7 +11,7 @@ export class App {
     if (example) await this.press(example);
   }
   press = (name: string) => this.page.getByRole("button", { name, exact: true }).click();
-  label = (text: string): Locator => this.page.locator("#canvas svg text", { hasText: new RegExp(`^\\s*${text.replace(/[?+]/g, "\\$&")}\\s*$`) }).first();
+  label = (text: string): Locator => this.page.locator(".wf-canvas svg text", { hasText: new RegExp(`^\\s*${text.replace(/[?+]/g, "\\$&")}\\s*$`) }).first();
   text = () => this.page.locator("#source").inputValue();
   prompt = async () => (await this.page.locator("#prompt").textContent()) ?? "";
   async centre(text: string): Promise<[number, number]> {

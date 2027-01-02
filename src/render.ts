@@ -1,6 +1,7 @@
 import { Failure, LIMITS, type Edge, type Graph, type Node, type Subgraph } from "./model.js";
 
-const UNSAFE = /[\\"`<>\p{Cc}\p{Cf}\p{Cs}\p{Co}\p{Zl}\p{Zp}]/gu;
+// `](` is what makes a Markdown link or image, which could hide an address or load a remote picture.
+const UNSAFE = /\](?=\()|[\\"`<>\p{Cc}\p{Cf}\p{Cs}\p{Co}\p{Zl}\p{Zp}]/gu;
 const NON_GOAL = /^(out[ -]of[ -]scope|non[ -]?goals?)$/i;
 /** A subgraph with an id like `lane1` is a swimlane: one person or team in a workflow. */
 const LANE = /^lane[-_.]?\d+$/i;
