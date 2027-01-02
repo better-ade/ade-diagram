@@ -168,8 +168,10 @@ export class Editor {
     box.addEventListener("keydown", (e) => {
       if (graph.isEditing()) return;
       const key = e.key.toLowerCase();
-      if (key === "delete" || key === "backspace") this.remove();
-      else if ((e.metaKey || e.ctrlKey) && key === "z") e.shiftKey ? this.redo() : this.undo();
+      if (e.metaKey || e.ctrlKey) {
+        if (key !== "z") return;
+        e.shiftKey ? this.redo() : this.undo();
+      } else if (key === "delete" || key === "backspace") this.remove();
       else if (key === "enter" || key === "f2") this.rename();
       else return;
       e.preventDefault();
@@ -430,8 +432,6 @@ export class Editor {
   }
   /** Ends a label edit, keeping what was typed. */
   commit(): void { this.graph.stopEditing(false); }
-  /** Ends a label edit, dropping what was typed. */
-  discard(): void { this.graph.stopEditing(true); }
   destroy(): void {
     this.commit();
     this.quiet = true;

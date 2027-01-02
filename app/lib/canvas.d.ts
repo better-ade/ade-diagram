@@ -2,7 +2,8 @@
 export interface CanvasOptions {
   /** The Mermaid text to draw. Drawing it never calls `onChange`. */
   text: string;
-  /** The person changed the drawing. `text` is the whole diagram, written again by the canvas. */
+  /** The person changed the drawing. `text` is the whole diagram, written again by the canvas.
+   * Not called while the drawing is past the size limits of `convert`: the canvas says so until it is undone. */
   onChange(text: string): void;
 }
 

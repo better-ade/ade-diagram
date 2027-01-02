@@ -1,5 +1,5 @@
 import type * as Public from "../lib/canvas.js";
-import { parse, type ParseResult } from "../../src/index.js";
+import { type ConvertError, parse, type ParseResult } from "../../src/index.js";
 import "./canvas.css";
 import { Editor, type Kind } from "./editor.js";
 import { losses } from "./write.js";
@@ -45,8 +45,18 @@ const mountCanvas: typeof Public.mountCanvas = (host, options) => {
   host.append(root);
 
   let drawn: string | undefined;
+  let error: ConvertError | undefined;
+  const tell = (why: ConvertError | undefined, what = "") => {
+    problem.hidden = !why;
+    problem.textContent = why ? what + why.message + (why.line ? ` (line ${why.line})` : "") : "";
+  };
   const editor = new Editor(box, {
     onChange(next) {
+      // The newer text cannot be drawn. A label or a drag still being finished belongs to the older drawing.
+      if (error) return;
+      const tooLarge = parse(next).error;
+      tell(tooLarge, "Not saved. Undo the last change: ");
+      if (tooLarge) return;
       drawn = next;
       options.onChange(next);
     },
@@ -74,17 +84,15 @@ const mountCanvas: typeof Public.mountCanvas = (host, options) => {
   const setText: Public.WorkflowCanvas["setText"] = (given) => {
     const text = given.replace(/\r\n?/g, "\n");
     if (gone || text === drawn) return undefined;
-    const { graph, error }: ParseResult = text.trim() ? parse(text) : { graph: { direction: "LR", nodes: [], edges: [], subgraphs: [], ignored: [] } };
-    // A label still being typed belongs to the older drawing: finishing it later would write that drawing back.
-    if (error) editor.discard();
+    const read: ParseResult = text.trim() ? parse(text) : { graph: { direction: "LR", nodes: [], edges: [], subgraphs: [], ignored: [] } };
+    error = read.error;
     // Text that cannot be drawn must not be edited here: the first change would replace it with an older drawing.
     for (const part of [tools, box, hint]) part.hidden = !!error;
-    problem.hidden = !error;
-    problem.textContent = error ? error.message + (error.line ? ` (line ${error.line})` : "") : "";
+    tell(error);
     drawn = error ? undefined : text;
-    if (!graph) return error;
-    editor.load(graph);
-    title.value = graph.title ?? "";
+    if (!read.graph) return error;
+    editor.load(read.graph);
+    title.value = read.graph.title ?? "";
     return undefined;
   };
   setText(options.text);

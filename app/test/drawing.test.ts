@@ -81,7 +81,7 @@ describe("losses", () => {
     ["flowchart LR\nA--xB", "circle and cross arrow ends"],
     ["flowchart LR\nA --o B", "circle and cross arrow ends"],
     ...["A o--> B", "A x--> B", "A[a]o-->B", "A o--- B", "A o-. hi .-> B", "A x== hi ==> B"].map((l) => ["flowchart LR\n" + l, "circle and cross arrow ends"]),
-    ...["A <--- B", "A <=== B", "A <-.- B", "A <-- hi --- B"].map((l) => ["flowchart LR\n" + l, "arrowheads that Mermaid does not draw"]),
+    ...["A <--- B", "A <=== B", "A <-.- B", "A <-- hi --- B", "A <-- t --- B --> C", "A <== t === B ==> C", "A <-. t .- B -.-> C"].map((l) => ["flowchart LR\n" + l, "arrowheads that Mermaid does not draw"]),
     ['flowchart LR\nA["run `ls` now"]', "some characters in labels or the title"],
     ["flowchart LR\nA[run `ls`]", "some characters in labels or the title"],
     ['flowchart LR\nA["a    b"]', "some characters in labels or the title"],
@@ -92,6 +92,10 @@ describe("losses", () => {
     ['---\ntitle: The "best" one\n---\nflowchart LR\nA', "some characters in labels or the title"],
     ["---\ntitle: a\ntitle: b\n---\nflowchart LR\nA", "all but the last title"],
     ["flowchart-elk LR\nA-->B", "the ELK layout"],
+    ["\uFEFFflowchart-elk LR\nA-->B", "the ELK layout"],
+    ["\uFEFF%% c\nflowchart LR\nA-->B", "comments"],
+    ["\u00a0%% c\r\nflowchart LR\r\nA-->B", "comments"],
+    ["\uFEFF\n---\r\ntitle: a\r\ntitle: b\r\n---\r\nflowchart LR\r\nA", "all but the last title"],
     ["flowchart LR\n" + Array.from({ length: 30 }, (_, i) => `${"n".repeat(60)}${i}`).join(" & ") + " --> " + Array.from({ length: 30 }, (_, i) => `${"m".repeat(60)}${i}`).join(" & "),
       "everything: written out in full, this diagram is too large to open again"],
     ["flowchart LR\nA---->B", "link lengths"],
@@ -131,6 +135,12 @@ describe("losses", () => {
     }
     expect(read).toBeGreaterThan(1000);
     expect(whole).toBeGreaterThan(100);
+  });
+  it("is quick on text made to be slow", () => {
+    const start = performance.now();
+    for (const pad of ["\n", " \n", " ", "%%\n"]) losses(pad.repeat(30) + "flowchart LR\nA-->B");
+    for (const pad of ["\n", " \n", "%%\n"]) losses(pad.repeat(20000) + "flowchart LR\nA-->B");
+    expect(performance.now() - start).toBeLessThan(1000);
   });
   it("says nothing about text that cannot be read", () => expect(losses("flowchart LR\nA -->")).toEqual([]));
 });

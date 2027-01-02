@@ -180,3 +180,40 @@ test("the canvas keeps its shortcuts to itself, and is inert once destroyed", as
   expect(await changes(page)).toEqual(before);
   app.clean();
 });
+
+test("text that cannot be drawn, arriving during a drag, is not overwritten when the drag ends", async ({ page }) => {
+  const app = await open(page, FLOW);
+  const [x, y] = await app.centre("Pay");
+  await page.mouse.move(x, y);
+  await page.mouse.down();
+  await page.mouse.move(x + 40, y + 40, { steps: 4 });
+  await page.evaluate(() => (window as unknown as Win).embed.canvas.setText("flowchart LR\nA -->"));
+  await page.mouse.move(x + 60, y + 60);
+  await page.mouse.up();
+  expect(await changes(page)).toEqual([]);
+  app.clean();
+});
+
+test("a drawing past the size limit is not written, says so, and recovers with Undo", async ({ page }) => {
+  const app = await open(page, "flowchart LR\n" + Array.from({ length: 500 }, (_, i) => `k${i}`).join("\n"));
+  await app.press("+ Step");
+  expect(await changes(page)).toEqual([]);
+  await expect(page.getByRole("alert")).toContainText("More than 500 nodes");
+  await app.press("Undo");
+  await expect(page.getByRole("alert")).toBeHidden();
+  expect(await changes(page)).toHaveLength(1);
+  app.clean();
+});
+
+test("a shortcut with Command or Control that the canvas does not use reaches the page", async ({ page }) => {
+  const app = await open(page, FLOW);
+  await page.evaluate(() => {
+    const seen: string[] = ((window as unknown as { seen: string[] }).seen = []);
+    document.addEventListener("keydown", (e) => seen.push(e.key));
+  });
+  await app.pick("Pay");
+  await page.keyboard.press("ControlOrMeta+Enter");
+  expect(await page.evaluate(() => (window as unknown as { seen: string[] }).seen)).toContain("Enter");
+  expect(await changes(page)).toEqual([]);
+  app.clean();
+});
