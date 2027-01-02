@@ -9,12 +9,13 @@ export interface CanvasOptions {
 export interface WorkflowCanvas {
   /**
    * Draws other text and starts the undo history again. Does nothing if this text is already shown, so a change can be
-   * passed straight back. Returns why it cannot be drawn, if so; the canvas then shows that and cannot be edited.
+   * passed straight back, also with other line ends. Blank text is an empty drawing. Returns why it cannot be drawn,
+   * if so; the canvas then shows that and cannot be edited.
    */
   setText(text: string): { message: string; line?: number } | undefined;
   /** Finishes a label that is being typed, calling `onChange`. Call it before saving. */
   commit(): void;
-  /** Finishes a label that is being typed, then removes the canvas from the page. */
+  /** Finishes a label that is being typed, then removes the canvas from the page. Calls after it do nothing. */
   destroy(): void;
 }
 

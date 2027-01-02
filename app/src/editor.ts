@@ -173,6 +173,7 @@ export class Editor {
       else if (key === "enter" || key === "f2") this.rename();
       else return;
       e.preventDefault();
+      e.stopPropagation(); // the page around it may have the same shortcuts
     });
   }
 
@@ -429,6 +430,8 @@ export class Editor {
   }
   /** Ends a label edit, keeping what was typed. */
   commit(): void { this.graph.stopEditing(false); }
+  /** Ends a label edit, dropping what was typed. */
+  discard(): void { this.graph.stopEditing(true); }
   destroy(): void {
     this.commit();
     this.quiet = true;

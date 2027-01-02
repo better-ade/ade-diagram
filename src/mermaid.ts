@@ -299,7 +299,6 @@ export function parseMermaid(source: string): Graph {
     row = unclosed.line;
     bad('A subgraph has no "end".');
   }
-  if (graph.nodes.length === 0) throw new Failure({ code: "EMPTY_INPUT", message: "The diagram has no nodes." });
   const groups = new Set(graph.subgraphs.map((s) => s.id));
   const clash = graph.nodes.find((n) => groups.has(n.id));
   if (clash) {

@@ -1,5 +1,5 @@
 import type * as Public from "../lib/canvas.js";
-import { parse } from "../../src/index.js";
+import { parse, type ParseResult } from "../../src/index.js";
 import "./canvas.css";
 import { Editor, type Kind } from "./editor.js";
 import { losses } from "./write.js";
@@ -70,9 +70,13 @@ const mountCanvas: typeof Public.mountCanvas = (host, options) => {
   });
   title.oninput = () => editor.setTitle(title.value);
 
-  const setText: Public.WorkflowCanvas["setText"] = (text) => {
-    if (text === drawn) return undefined;
-    const { graph, error } = parse(text);
+  let gone = false;
+  const setText: Public.WorkflowCanvas["setText"] = (given) => {
+    const text = given.replace(/\r\n?/g, "\n");
+    if (gone || text === drawn) return undefined;
+    const { graph, error }: ParseResult = text.trim() ? parse(text) : { graph: { direction: "LR", nodes: [], edges: [], subgraphs: [], ignored: [] } };
+    // A label still being typed belongs to the older drawing: finishing it later would write that drawing back.
+    if (error) editor.discard();
     // Text that cannot be drawn must not be edited here: the first change would replace it with an older drawing.
     for (const part of [tools, box, hint]) part.hidden = !!error;
     problem.hidden = !error;
@@ -87,9 +91,11 @@ const mountCanvas: typeof Public.mountCanvas = (host, options) => {
 
   return {
     setText,
-    commit: () => editor.commit(),
+    commit() { if (!gone) editor.commit(); },
     destroy() {
+      if (gone) return;
       editor.destroy();
+      gone = true;
       root.remove();
     },
   };

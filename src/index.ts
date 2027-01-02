@@ -49,5 +49,9 @@ export function parse(source: string): ParseResult {
 }
 
 export function convert(source: string): ConvertResult {
-  return guard(() => ({ prompt: render(read(source)) }));
+  return guard(() => {
+    const graph = read(source);
+    if (graph.nodes.length === 0) throw new Failure({ code: "EMPTY_INPUT", message: "The diagram has no nodes." });
+    return { prompt: render(graph) };
+  });
 }

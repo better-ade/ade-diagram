@@ -112,3 +112,71 @@ test("follows the page's colours while open, and keeps the undo history", async 
   expect(await fills()).not.toContain("rgb(255, 246, 242)");
   app.clean();
 });
+
+test("text that cannot be drawn ends a label edit without writing the old drawing", async ({ page }) => {
+  const app = await open(page, FLOW);
+  for (const end of ["commit", "destroy"] as const) {
+    await page.evaluate((t) => (window as unknown as Win).embed.canvas.setText(t), FLOW);
+    await app.pick("Pay");
+    await app.press("Rename");
+    await page.keyboard.type("Typing");
+    await page.evaluate((how) => {
+      const { canvas } = (window as unknown as Win).embed;
+      canvas.setText("flowchart LR\nA -->");
+      canvas[how]();
+    }, end);
+    expect(await changes(page)).toEqual([]);
+  }
+  app.clean();
+});
+
+test("a change passed back with Windows line ends keeps the undo history", async ({ page }) => {
+  const app = await open(page, FLOW);
+  await app.press("+ Step");
+  await page.evaluate(() => {
+    const { canvas, changes } = (window as unknown as Win).embed;
+    canvas.setText(changes.at(-1)!.replace(/\n/g, "\r\n"));
+  });
+  await expect(page.getByRole("button", { name: "Undo", exact: true })).toBeEnabled();
+  app.clean();
+});
+
+test("an empty file, and a drawing with everything deleted, can be drawn on", async ({ page }) => {
+  const app = await open(page, "\n");
+  await expect(page.getByRole("alert")).toBeHidden();
+  await app.press("+ Step");
+  await app.press("Delete");
+  const empty = (await changes(page)).at(-1)!;
+  expect(empty).toBe("flowchart LR\n");
+  const error = await page.evaluate((t) => {
+    const { canvas } = (window as unknown as Win).embed;
+    canvas.setText("flowchart LR\nA");
+    return canvas.setText(t);
+  }, empty);
+  expect(error).toBeUndefined();
+  await app.press("+ Step");
+  app.clean();
+});
+
+test("the canvas keeps its shortcuts to itself, and is inert once destroyed", async ({ page }) => {
+  const app = await open(page, FLOW);
+  await page.evaluate(() => {
+    const seen: string[] = ((window as unknown as { seen: string[] }).seen = []);
+    document.addEventListener("keydown", (e) => seen.push(e.key));
+  });
+  await app.pick("Pay");
+  await page.keyboard.press("Delete");
+  await page.keyboard.press("ControlOrMeta+z");
+  await page.keyboard.press("j");
+  expect(await page.evaluate(() => (window as unknown as { seen: string[] }).seen)).toEqual([expect.stringMatching(/Meta|Control/), "j"]);
+  const before = await changes(page);
+  await page.evaluate((t) => {
+    const { canvas } = (window as unknown as Win).embed;
+    canvas.destroy();
+    canvas.destroy();
+    canvas.commit();
+    canvas.setText(t + "b --> c");
+  }, FLOW);
+  expect(await changes(page)).toEqual(before);
+  app.clean();
+});

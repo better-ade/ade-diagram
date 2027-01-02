@@ -14,19 +14,32 @@ const LINK: Record<Edge["style"], Record<Edge["arrow"], string>> = {
   invisible: { forward: "~~~", both: "~~~", none: "~~~" },
 };
 
-/** One line, and no double quote (it ends a label in Mermaid) or backtick (it starts a markdown label). */
-export const plain = (text: string): string => text.replace(/\s+/g, " ").trim().replace(/["`]/g, "'");
+// A statement that starts with one of these is not a shape or a link.
+const RESERVED = /^(?:subgraph|end|direction|style|classDef|class|linkStyle|click|accTitle|accDescr)$/;
 
-/** The Mermaid text for a drawing. `parse` reads it back as the same graph. */
+/** One line, and no double quote (it ends a label in Mermaid) or backtick (it starts a markdown label). */
+export const plain = (text: string): string => text.replace(/<br[ \t]*\/?>|\s+/gi, " ").replace(/ +/g, " ").trim().replace(/["`]/g, "'");
+
+/** The Mermaid text for a drawing. `parse` reads it back as the same graph, with reserved ids renamed. */
 export function write(graph: Omit<Graph, "ignored">): string {
   const out: string[] = [];
   // Quoted, because the title is YAML: a colon or a dash would break it. A backslash would start an escape there.
   if (graph.title && plain(graph.title)) out.push("---", `title: "${plain(graph.title).replace(/\\/g, "/")}"`, "---");
   out.push(`flowchart ${graph.direction ?? "LR"}`);
+  const used = new Set([...graph.nodes, ...graph.subgraphs].map((x) => x.id));
+  const renamed = new Map<string, string>();
+  for (const { id } of graph.nodes) {
+    if (!RESERVED.test(id)) continue;
+    let free = id + "_";
+    while (used.has(free)) free += "_";
+    used.add(free);
+    renamed.set(id, free);
+  }
+  const idOf = (id: string) => renamed.get(id) ?? id;
   const inside = (group: string | undefined, pad: string) => {
     for (const n of graph.nodes.filter((x) => x.subgraph === group)) {
       const [open, close] = WRAP[n.shape];
-      out.push(`${pad}${n.id}${open}"${plain(n.label) || "Untitled"}"${close}`);
+      out.push(`${pad}${idOf(n.id)}${open}"${plain(n.label) || "Untitled"}"${close}`);
     }
     for (const s of graph.subgraphs.filter((x) => x.parent === group)) {
       out.push(`${pad}subgraph ${s.id}["${plain(s.title) || "Untitled"}"]`);
@@ -37,7 +50,7 @@ export function write(graph: Omit<Graph, "ignored">): string {
   inside(undefined, "  ");
   for (const e of graph.edges) {
     const label = plain(e.label ?? "");
-    out.push(`  ${e.from} ${LINK[e.style][e.arrow]}${label ? `|"${label}"|` : ""} ${e.to}`);
+    out.push(`  ${idOf(e.from)} ${LINK[e.style][e.arrow]}${label ? `|"${label}"|` : ""} ${idOf(e.to)}`);
   }
   return out.join("\n") + "\n";
 }
@@ -46,13 +59,23 @@ export function write(graph: Omit<Graph, "ignored">): string {
 export function losses(text: string): string[] {
   const graph = parse(text).graph;
   if (!graph) return [];
+  const back = parse(write(graph)).graph;
+  if (!back) return ["everything: written out in full, this diagram is too large to open again"];
+  // Ids are left out: nodes are written lane by lane, so compare the words as a sorted list.
+  const words = (g: Graph) => JSON.stringify([g.title, g.nodes.map((n) => n.label).sort(), g.edges.map((e) => e.label), g.subgraphs.map((s) => s.title).sort()]);
   const bare = text.replace(/"[^"\n]*"/g, '""');
   const found: [boolean, string][] = [
     [/^[ \t]*%%(?!\{)/m.test(text), "comments"],
     [graph.ignored.length > 0, "styling, click actions and settings"],
     [/<br[ \t]*\/?>/i.test(text), "line breaks in labels"],
     [/"[ \t]*`/.test(text), "Markdown in labels"],
-    [/(?:--|==|\.-)[xo]/.test(bare), "circle and cross arrow ends"],
+    [words(graph) !== words(back), "some characters in labels or the title"],
+    [/^(?:\s*\n)*[ \t]*---[ \t]*\r?\n(?:(?![ \t]*---)[^\n]*\n)*?title:[^\n]*\n(?:(?![ \t]*---)[^\n]*\n)*?title:/.test(text), "all but the last title"],
+    [graph.nodes.some((n) => RESERVED.test(n.id)), "shape ids that are Mermaid words"],
+    [/^[ \t]*flowchart-elk\b/m.test(bare), "the ELK layout"],
+    // An "o" or "x" before a link is its tail only right after a shape; elsewhere it is a shape's id.
+    [/(?:--|==|\.-)[xo]|(?:[\p{L}\p{N}_][ \t]+|[\])}][ \t]*)[xo](?:--|==|-\.)/u.test(bare), "circle and cross arrow ends"],
+    [/<(?:-{3,}|={3,}|-\.+-)(?![->xo=])|<(?:--|==)(?![-=>xo]|[^\n]*?(?:--|==)[>xo])|<-\.(?![.-]|[^\n]*?\.-[>xo])/.test(bare), "arrowheads that Mermaid does not draw"],
     [/-{3,}>|-{4,}|={3,}>|={4,}|\.{2,}-|~{4,}/.test(bare.replace(/^[ \t]*-+[ \t]*$/gm, "")), "link lengths"],
     [graph.nodes.some((n) => n.earlierLabels), "labels a later line replaces"],
   ];

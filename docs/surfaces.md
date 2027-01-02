@@ -27,7 +27,8 @@ components, Entities and data, Flows, Capabilities, Constraints, Non-goals, Succ
 Questions, Source map). Wording inside sections may change between releases, so do not parse it.
 `message` is fixed text from this package and never contains diagram text.
 
-`parse(source)` returns the graph model (`{ graph }` or `{ error }`); it is not needed by surfaces.
+`parse(source)` returns the graph model (`{ graph }` or `{ error }`); it is not needed by surfaces. A readable
+diagram with no nodes is an empty graph there, and `EMPTY_INPUT` only from `convert`.
 
 ## Workflows: lanes, Start and End
 
@@ -49,8 +50,9 @@ import "ade-diagram/canvas.css";
 const canvas = mountCanvas(host, { text, onChange: (next) => save(next) });
 ```
 
-- `host` needs a height and must be visible when a text is drawn: the drawing is fitted to it. Drawing a text never calls `onChange`; the first change rewrites the whole text, so show
-  `losses(text)` to the person before it. Call `commit()` before saving and `destroy()` when done.
+- `host` needs a height and must be visible when a text is drawn: the drawing is fitted to it.
+- Drawing a text never calls `onChange`. The first change rewrites the whole text, so show `losses(text)` to the person
+  before it. Call `commit()` before saving and `destroy()` when done.
 - Text that cannot be read shows its error and cannot be edited.
 - Colours are the `--wf-*` properties in `app/src/canvas.css`, set on any element around it, also while it is open.
 - Works under `script-src 'self'`; needs `style-src 'unsafe-inline'` and `img-src data:`.
