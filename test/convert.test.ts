@@ -246,6 +246,12 @@ describe("hostile diagram text stays quoted data", () => {
   it("cannot break out of its quotes", () => {
     expect(prompt('flowchart TD\nA["a \\ b `c`"]')).toContain('"a \\u005c b \\u0060c\\u0060"');
   });
+
+  it("cannot become a Markdown link or image; other brackets stay readable", () => {
+    const out = prompt('flowchart TD\nA["![x](https://e.test/p.png) [y/n] (z)"]');
+    expect(out).toContain('"![x\\u005d(https://e.test/p.png) [y/n] (z)"');
+    expect(out).not.toContain("](");
+  });
 });
 
 describe("workflows: lanes, Start and End (CAP-7)", () => {

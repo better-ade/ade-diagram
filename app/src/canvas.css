@@ -1,0 +1,42 @@
+/* A page sets the --wf-* colours on any element around the canvas. They can change while it is open. */
+.wf {
+  --wf_ink: var(--wf-ink, #1a1817);
+  --wf_line: var(--wf-line, #0d7680);
+  --wf_canvas: var(--wf-canvas, #ffffff);
+  --wf_step: var(--wf-step, #fff6f2);
+  --wf_decision: var(--wf-decision, #ffe3dc);
+  --wf_data: var(--wf-data, #e3f3f4);
+  --wf_event: var(--wf-event, #0d7680);
+  --wf_event_ink: var(--wf-event-ink, #ffffff);
+  --wf_lane: var(--wf-lane, #ffffff);
+  --wf_lane_head: var(--wf-lane-head, #f1e4df);
+  --wf_lane_line: var(--wf-lane-line, #b08f84);
+  --wf_select: var(--wf-select, #990f3d);
+  --wf_control: var(--wf-control, #0d7680);
+  --wf_control_ink: var(--wf-control-ink, #ffffff);
+  display: flex; flex-direction: column; min-width: 0; min-height: 0; height: 100%; font: 14px/1.5 system-ui, sans-serif;
+}
+.wf, .wf * { box-sizing: border-box; }
+.wf [hidden] { display: none !important; }
+.wf-row { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 8px; }
+.wf button {
+  font: 600 14px system-ui, sans-serif; min-height: 32px; padding: 0 11px; cursor: pointer;
+  border: 1px solid var(--wf_control); border-radius: 4px; background: transparent; color: var(--wf_control);
+}
+.wf button[aria-pressed="true"] { background: var(--wf_control); color: var(--wf_control_ink); }
+.wf button:disabled { opacity: 0.45; cursor: default; }
+.wf :focus-visible { outline: 3px solid var(--wf_select); outline-offset: 2px; }
+.wf-title { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; font-weight: 600; }
+.wf-title input {
+  flex: 1; min-width: 0; min-height: 32px; padding: 0 12px; font: inherit; font-weight: 400;
+  background: var(--wf_canvas); color: var(--wf_ink); border: 1px solid var(--wf_lane_line); border-radius: 4px;
+}
+@media (pointer: coarse) { .wf button, .wf-title input { min-height: 44px; } .wf-title input { font-size: 16px; } }
+.wf-canvas {
+  position: relative; flex: 1 1 auto; min-height: 240px; overflow: auto;
+  background: var(--wf_canvas); color: var(--wf_ink); border: 1px solid var(--wf_lane_line); border-radius: 4px;
+}
+.wf-canvas svg g * { touch-action: none; }
+.wf-canvas .mxCellEditor { background: var(--wf_canvas) !important; color: var(--wf_ink) !important; outline: 2px solid var(--wf_select); }
+.wf-hint { margin: 8px 0 0; min-height: 48px; }
+.wf-problem { margin: 0 0 8px; font-weight: 600; }

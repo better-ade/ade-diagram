@@ -27,6 +27,8 @@ typed Mermaid text -> parse() -> Graph -> src/layout.ts -> canvas
 
 - The Mermaid text is the document: it is what is saved in the browser, copied, and converted. The app holds no
   conversion logic. Positions are not saved; `layout()` places the shapes again when text is opened.
+- `canvas.ts` is the part other apps install: the tools and the canvas, without the page. `main.ts` is the page around
+  it. `vite.canvas.config.ts` builds it into `dist/canvas/` with maxGraph inside, so the package has no dependencies.
 - `write.ts` and `layout.ts` are pure and tested without a browser. `parse(write(graph))` gives the same graph, except
   that a label's double quotes and backticks become single quotes, and a backslash in the title becomes a slash.
 - Labels are drawn as SVG text, never as HTML. The app makes no network calls of its own.
@@ -42,4 +44,5 @@ npm ci && npx tsc --noEmit && npx vitest run && npm run build &&
 ```
 
 Golden fixtures in `test/fixtures/` are compared byte for byte. `vitest` also runs the unit tests in
-`app/test/`, and `npm run e2e` builds the app before testing it.
+`app/test/`, and `npm run e2e` builds the app and the installable canvas before testing them. `WEBKIT=1 npm run e2e` also runs the tests in Apple's engine, once
+`npx playwright install webkit` has been run; CI does not.

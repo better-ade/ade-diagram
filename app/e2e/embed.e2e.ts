@@ -1,0 +1,114 @@
+import { readFileSync } from "node:fs";
+import { expect, type Page, test } from "@playwright/test";
+import type { WorkflowCanvas } from "../lib/canvas.js";
+import { App } from "./page.js";
+
+// The packaged files, in a page with ade-terminal's content security policy.
+const CSP = "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:";
+const HTML = '<!doctype html><link rel="stylesheet" href="/embed/canvas.css"><div id="host" style="height:700px"></div>';
+const FLOW = 'flowchart LR\n  %% kept until the first change\n  a(["Start"]) --> b["Pay"]\n';
+
+type Embed = { canvas: WorkflowCanvas; changes: string[]; mount(text: string): void };
+type Win = Window & { embed: Embed };
+
+async function open(page: Page, text: string): Promise<App> {
+  await page.route("**/embed/**", (route) => {
+    const name = new URL(route.request().url()).pathname.split("/").pop()!;
+    if (!name) return route.fulfill({ contentType: "text/html", body: HTML, headers: { "content-security-policy": CSP } });
+    return route.fulfill({
+      contentType: name.endsWith(".css") ? "text/css" : "text/javascript",
+      body: readFileSync(new URL(`../../dist/canvas/${name}`, import.meta.url)),
+    });
+  });
+  const app = new App(page);
+  await page.goto("/embed/");
+  await page.evaluate(async (first) => {
+    const lib = (await import("/embed/canvas.js" as string)) as typeof import("../lib/canvas.js");
+    const embed: Embed = {
+      canvas: undefined!, changes: [],
+      mount(next) { this.canvas = lib.mountCanvas(document.getElementById("host")!, { text: next, onChange: (t) => this.changes.push(t) }); },
+    };
+    (window as unknown as Win).embed = embed;
+    embed.mount(first);
+  }, text);
+  return app;
+}
+const changes = (page: Page) => page.evaluate(() => (window as unknown as Win).embed.changes);
+
+test("drawing text changes nothing; an edit gives the whole new text", async ({ page }) => {
+  const app = await open(page, FLOW);
+  await expect(app.label("Pay")).toBeVisible();
+  await app.pick("Pay");
+  expect(await changes(page)).toEqual([]);
+  await app.press("+ End");
+  const last = (await changes(page)).at(-1)!;
+  expect(last).toContain('(["End"])');
+  // Passed straight back, as an editor does: the undo history stays.
+  await page.evaluate((t) => (window as unknown as Win).embed.canvas.setText(t), last);
+  await app.press("Undo");
+  expect((await changes(page)).at(-1)).not.toContain('"End"');
+  app.clean();
+});
+
+test("drags a step and types a label", async ({ page }) => {
+  const app = await open(page, 'flowchart LR\n  subgraph lane1["A"]\n    a["One"]\n  end\n  subgraph lane2["B"]\n    b["Two"]\n  end\n');
+  const [x] = await app.centre("One");
+  await app.drag(await app.centre("One"), [x, (await app.centre("Two"))[1]]);
+  expect((await changes(page)).at(-1)!.split("lane2")[1]).toContain('"One"');
+  await app.pick("Two");
+  await app.name("Three");
+  expect((await changes(page)).at(-1)).toContain('"Three"');
+  app.clean();
+});
+
+test("a label still being typed is kept by commit and by destroy; another canvas can follow", async ({ page }) => {
+  const app = await open(page, FLOW);
+  const type = async (label: string, text: string) => {
+    await app.pick(label);
+    await app.press("Rename");
+    await page.keyboard.press("ControlOrMeta+a");
+    await page.keyboard.type(text);
+  };
+  await type("Pay", "Pay now");
+  await page.evaluate(() => (window as unknown as Win).embed.canvas.commit());
+  expect((await changes(page)).at(-1)).toContain('"Pay now"');
+  await type("Pay now", "Pay later");
+  await page.evaluate(() => (window as unknown as Win).embed.canvas.destroy());
+  const all = await changes(page);
+  expect(all.at(-1)).toContain('"Pay later"');
+  expect(await page.locator("#host").innerHTML()).toBe("");
+  await page.mouse.click(200, 200);
+  await page.keyboard.press("Delete");
+  expect(await changes(page)).toEqual(all);
+  await page.evaluate((t) => (window as unknown as Win).embed.mount(t), all.at(-1)!);
+  await expect(app.label("Pay later")).toBeVisible();
+  app.clean();
+});
+
+test("text that cannot be drawn shows why and cannot be edited", async ({ page }) => {
+  const app = await open(page, FLOW);
+  const error = await page.evaluate(() => (window as unknown as Win).embed.canvas.setText("flowchart LR\nA -->"));
+  expect(error).toMatchObject({ line: 2 });
+  await expect(page.getByRole("alert")).toContainText("(line 2)");
+  await expect(page.locator(".wf-canvas")).toBeHidden();
+  await expect(page.getByRole("button", { name: "+ Step", exact: true })).toBeHidden();
+  await page.evaluate((t) => (window as unknown as Win).embed.canvas.setText(t), FLOW);
+  await expect(app.label("Pay")).toBeVisible();
+  await expect(page.getByRole("alert")).toBeHidden();
+  expect(await changes(page)).toEqual([]);
+  app.clean();
+});
+
+test("follows the page's colours while open, and keeps the undo history", async ({ page }) => {
+  const app = await open(page, FLOW);
+  await app.pick("Pay");
+  await app.press("+ Step");
+  const fills = () => page.locator(".wf-canvas svg rect").evaluateAll((all) => all.map((r) => getComputedStyle(r).fill));
+  expect(await fills()).toContain("rgb(255, 246, 242)");
+  await page.evaluate(() => document.body.style.setProperty("--wf-step", "#102030"));
+  expect(await fills()).toContain("rgb(16, 32, 48)");
+  expect(await fills()).not.toContain("rgb(255, 246, 242)");
+  await app.press("Undo");
+  expect(await fills()).not.toContain("rgb(255, 246, 242)");
+  app.clean();
+});

@@ -1,16 +1,12 @@
 import { convert, parse } from "../../src/index.js";
-import { Editor, type Kind } from "./editor.js";
+import { mountCanvas } from "./canvas.js";
 import { EXAMPLES } from "./examples.js";
 
 const SAVED = "ade-diagram:workflow";
 const $ = <T extends HTMLElement = HTMLButtonElement>(id: string) => document.getElementById(id) as T;
-const canvas = $<HTMLDivElement>("canvas");
 const source = $<HTMLTextAreaElement>("source");
-const title = $<HTMLInputElement>("title");
 
 let text = "";
-/** The text the canvas shows now. Differs from `text` only while someone types. */
-let drawn: string | undefined;
 
 /** Private windows and some embeds refuse storage; the app works without it. */
 const saved = {
@@ -47,74 +43,28 @@ function setText(next: string): void {
   show();
 }
 
-const editor = new Editor(canvas, {
-  onChange(next) {
-    drawn = next;
-    setText(next);
-  },
-  onHistory(canUndo, canRedo) {
-    $("undo").disabled = !canUndo;
-    $("redo").disabled = !canRedo;
-  },
-  onSelect({ count, node }, linking) {
-    $("link").disabled = !node;
-    $("link").setAttribute("aria-pressed", String(linking));
-    $("rename").disabled = count !== 1;
-    $("delete").disabled = count === 0;
-    $("hint").textContent = linking
-      ? "Now pick the shape to link to. Link again cancels."
-      : node
-        ? "The next shape you add is linked from this one. Drag it into another lane to change who does it."
-        : count === 1
-          ? "Double-click to rename."
-          : "Pick a shape, then add the next step. Double-click renames.";
-  },
-});
+const canvas = mountCanvas($<HTMLDivElement>("drawing"), { text: EXAMPLES[1]![1], onChange: setText });
 
-function open(next: string): boolean {
-  setText(next);
-  const graph = parse(next).graph;
-  if (!graph) return false;
-  editor.load(graph);
-  drawn = next;
-  title.value = graph.title ?? "";
-  return true;
-}
 function mode(draw: boolean): void {
+  if (!draw) canvas.commit();
   // Text that cannot be read stays in Type, next to its error.
-  if (draw && drawn !== text && !parse(text).graph) return source.focus();
+  else if (!parse(text).graph) return source.focus();
   $("drawing").hidden = !draw;
   $("typing").hidden = draw;
-  title.disabled = !draw;
   $("draw").setAttribute("aria-pressed", String(draw));
   $("type").setAttribute("aria-pressed", String(!draw));
-  if (draw && drawn !== text) open(text);
+  if (draw) canvas.setText(text); // after it is shown: a hidden canvas has no size to fit to
 }
 
 for (const [name, example] of EXAMPLES) {
   const button = document.createElement("button");
   button.textContent = name;
-  button.onclick = () => { open(example); mode(true); };
+  button.onclick = () => { setText(example); mode(true); };
   $("examples").append(button);
 }
-for (const button of document.querySelectorAll<HTMLButtonElement>("[data-add]")) {
-  button.onclick = () => editor.add(button.dataset["add"] as Kind);
-}
-$("lane").onclick = () => editor.addLane();
-$("scope").onclick = () => editor.addOutOfScope();
-$("link").onclick = () => editor.link();
-$("rename").onclick = () => editor.rename();
-$("delete").onclick = () => editor.remove();
-$("undo").onclick = () => editor.undo();
-$("redo").onclick = () => editor.redo();
-$("tidy").onclick = () => editor.tidy();
 $("draw").onclick = () => mode(true);
 $("type").onclick = () => mode(false);
-title.oninput = () => editor.setTitle(title.value);
-source.oninput = () => {
-  setText(source.value);
-  title.value = parse(text).graph?.title ?? title.value;
-};
+source.oninput = () => setText(source.value);
 
 async function copy(button: HTMLButtonElement, value: string): Promise<void> {
   const label = button.textContent;
@@ -130,4 +80,5 @@ $("copy").onclick = () => copy($("copy"), $("prompt").textContent ?? "");
 $("copy-text").onclick = () => copy($("copy-text"), text);
 
 const kept = saved.read();
-if (!kept || !parse(kept).graph || !open(kept)) open(EXAMPLES[1]![1]);
+setText(kept && parse(kept).graph ? kept : EXAMPLES[1]![1]);
+canvas.setText(text);

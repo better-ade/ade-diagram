@@ -1,4 +1,4 @@
-import type { Edge, Graph, Shape } from "../../src/index.js";
+import { type Edge, type Graph, parse, type Shape } from "../../src/index.js";
 
 // The bracket pairs and arrows the reader in ../../src/mermaid.ts understands.
 const WRAP: Record<Shape, [string, string]> = {
@@ -40,4 +40,21 @@ export function write(graph: Omit<Graph, "ignored">): string {
     out.push(`  ${e.from} ${LINK[e.style][e.arrow]}${label ? `|"${label}"|` : ""} ${e.to}`);
   }
   return out.join("\n") + "\n";
+}
+
+/** What a text holds that `write` does not put back, in words for the person. */
+export function losses(text: string): string[] {
+  const graph = parse(text).graph;
+  if (!graph) return [];
+  const bare = text.replace(/"[^"\n]*"/g, '""');
+  const found: [boolean, string][] = [
+    [/^[ \t]*%%(?!\{)/m.test(text), "comments"],
+    [graph.ignored.length > 0, "styling, click actions and settings"],
+    [/<br[ \t]*\/?>/i.test(text), "line breaks in labels"],
+    [/"[ \t]*`/.test(text), "Markdown in labels"],
+    [/(?:--|==|\.-)[xo]/.test(bare), "circle and cross arrow ends"],
+    [/-{3,}>|-{4,}|={3,}>|={4,}|\.{2,}-|~{4,}/.test(bare.replace(/^[ \t]*-+[ \t]*$/gm, "")), "link lengths"],
+    [graph.nodes.some((n) => n.earlierLabels), "labels a later line replaces"],
+  ];
+  return found.filter(([is]) => is).map(([, what]) => what);
 }

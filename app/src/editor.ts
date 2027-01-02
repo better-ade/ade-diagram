@@ -13,9 +13,11 @@ type Meta =
   | { kind: "edge"; style: Edge["style"]; arrow: Edge["arrow"] };
 export type Kind = "step" | "decision" | "data" | "start" | "end";
 
-const INK = "#1a1817";
-const TEAL = "#0d7680";
-const CLARET = "#990f3d";
+// The page's colours, from canvas.css. SVG resolves them as it draws, so a theme change needs no redraw and undo never
+// brings an old theme back. Lower case only: maxGraph lower-cases colours.
+const INK = "var(--wf_ink)";
+const LINE = "var(--wf_line)";
+const SELECT = "var(--wf_select)";
 const FONT = "system-ui, sans-serif";
 const KINDS: Record<Kind, { shape: Shape; label: string }> = {
   step: { shape: "rect", label: "New step" },
@@ -25,22 +27,22 @@ const KINDS: Record<Kind, { shape: Shape; label: string }> = {
   end: { shape: "stadium", label: "End" },
 };
 
-const base: CellStyle = { fillColor: "#fff6f2", strokeColor: TEAL, strokeWidth: 1.5, fontColor: INK, fontSize: 14, fontFamily: FONT };
+const base: CellStyle = { fillColor: "var(--wf_step)", strokeColor: LINE, strokeWidth: 1.5, fontColor: INK, fontSize: 14, fontFamily: FONT };
 const LOOK: Partial<Record<Shape, CellStyle>> = {
-  diamond: { shape: "rhombus", perimeter: "rhombusPerimeter", fillColor: "#ffe3dc" },
-  cylinder: { shape: "cylinder", fillColor: "#e3f3f4" },
+  diamond: { shape: "rhombus", perimeter: "rhombusPerimeter", fillColor: "var(--wf_decision)" },
+  cylinder: { shape: "cylinder", fillColor: "var(--wf_data)" },
   circle: { shape: "ellipse", perimeter: "ellipsePerimeter" },
   doublecircle: { shape: "doubleEllipse", perimeter: "ellipsePerimeter" },
   hexagon: { shape: "hexagon", perimeter: "hexagonPerimeter" },
   round: { rounded: true },
-  stadium: { rounded: true, arcSize: 50, fillColor: TEAL, fontColor: "#ffffff" },
+  stadium: { rounded: true, arcSize: 50, fillColor: "var(--wf_event)", fontColor: "var(--wf_event_ink)" },
 };
 const swimlane: CellStyle = { ...base, shape: "swimlane", fontStyle: 1, startSize: HEAD };
-const LANE: CellStyle = { ...swimlane, horizontal: false, fillColor: "#f1e4df", swimlaneFillColor: "#ffffff", strokeColor: "#b08f84" };
-const GROUP: CellStyle = { ...swimlane, fillColor: "#f1e4df", swimlaneFillColor: "#fffaf8", strokeColor: "#b08f84", dashed: true };
+const LANE: CellStyle = { ...swimlane, horizontal: false, fillColor: "var(--wf_lane_head)", swimlaneFillColor: "var(--wf_lane)", strokeColor: "var(--wf_lane_line)" };
+const GROUP: CellStyle = { ...swimlane, fillColor: "var(--wf_lane_head)", swimlaneFillColor: "var(--wf_lane)", strokeColor: "var(--wf_lane_line)", dashed: true };
 const link = (m: { style: Edge["style"]; arrow: Edge["arrow"] }): CellStyle => ({
   strokeColor: INK, strokeWidth: m.style === "thick" ? 3 : 1.5, dashed: m.style === "dotted", opacity: m.style === "invisible" ? 25 : 100,
-  fontColor: INK, fontSize: 13, fontFamily: FONT, labelBackgroundColor: "#ffffff", edgeStyle: "orthogonalEdgeStyle", rounded: true,
+  fontColor: INK, fontSize: 13, fontFamily: FONT, labelBackgroundColor: "var(--wf_lane)", edgeStyle: "orthogonalEdgeStyle", rounded: true,
   endArrow: m.arrow === "none" ? "none" : "classic", startArrow: m.arrow === "both" ? "classic" : "none",
 });
 const PORT: Record<Side, [number, number]> = { left: [0, 0.5], right: [1, 0.5], top: [0.5, 0], bottom: [0.5, 1] };
@@ -56,10 +58,10 @@ function size(label: string, shape: Shape): [number, number] {
   return [Math.max(110, w + 36), 46];
 }
 
-VertexHandlerConfig.selectionColor = EdgeHandlerConfig.selectionColor = CLARET;
+VertexHandlerConfig.selectionColor = EdgeHandlerConfig.selectionColor = SELECT;
 VertexHandlerConfig.selectionStrokeWidth = 2;
 VertexHandlerConfig.selectionDashed = EdgeHandlerConfig.selectionDashed = false;
-HandleConfig.fillColor = CLARET;
+HandleConfig.fillColor = SELECT;
 HandleConfig.strokeColor = "#ffffff";
 const ARROW =
   '<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24"><circle cx="12" cy="12" r="11" fill="#990f3d"/>' +
@@ -424,6 +426,13 @@ export class Editor {
   setTitle(title: string): void {
     this.title = title;
     this.events.onChange(this.toText());
+  }
+  /** Ends a label edit, keeping what was typed. */
+  commit(): void { this.graph.stopEditing(false); }
+  destroy(): void {
+    this.commit();
+    this.quiet = true;
+    this.graph.destroy();
   }
   undo(): void {
     this.undoer.undo();

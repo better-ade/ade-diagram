@@ -50,7 +50,7 @@ test("by finger: add, link with the button, move to another lane, nothing wider 
 test("a finger on an empty part of a lane scrolls the drawing and changes nothing; a tap picks the lane", async ({ page }) => {
   const app = new App(page);
   await page.goto("/");
-  const canvas = page.locator("#canvas");
+  const canvas = page.locator(".wf-canvas");
   await app.label("Approved?").scrollIntoViewIfNeeded();
   await canvas.evaluate((e) => e.scrollTo(0, 0));
   const before = await app.text();
@@ -59,7 +59,7 @@ test("a finger on an empty part of a lane scrolls the drawing and changes nothin
   await swipe(page, [x, y], [x - 120, y]);
   expect(await canvas.evaluate((e) => e.scrollLeft)).toBeGreaterThan(50);
   expect(await app.text()).toBe(before);
-  await expect(page.locator("#undo")).toBeDisabled();
+  await expect(page.getByRole("button", { name: "Undo", exact: true })).toBeDisabled();
 
   await canvas.evaluate((e) => e.scrollTo(0, 0));
   await page.touchscreen.tap(x, y);

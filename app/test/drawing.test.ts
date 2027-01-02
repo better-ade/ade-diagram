@@ -2,7 +2,7 @@ import { readdirSync, readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { convert, parse, type Graph } from "../../src/index.js";
 import { layout, route, type Box } from "../src/layout.js";
-import { write } from "../src/write.js";
+import { losses, write } from "../src/write.js";
 
 const dir = new URL("../../test/fixtures/", import.meta.url);
 const fixtures = readdirSync(dir).filter((f) => f.endsWith(".mmd")).map((f) => [f, readFileSync(new URL(f, dir), "utf8")] as const);
@@ -50,6 +50,30 @@ describe("write", () => {
     const back = graphOf(write({ nodes: [{ id: "a", label: '`a` "b"\n"] --> x', shape: "rect" }, { id: "b", label: " ", shape: "rect" }], edges: [], subgraphs: [] }));
     expect(back.nodes.map((n) => n.label)).toEqual(["'a' 'b' '] --> x", "Untitled"]);
   });
+});
+
+describe("losses", () => {
+  it.each([
+    ["flowchart LR\n %% why\n A-->B", "comments"],
+    ["flowchart LR\nA-->B\nstyle A fill:#fff", "styling, click actions and settings"],
+    ["flowchart LR\nA:::big-->B", "styling, click actions and settings"],
+    ["%%{init: {}}%%\nflowchart LR\nA-->B", "styling, click actions and settings"],
+    ['flowchart LR\nA["one<br/>two"]', "line breaks in labels"],
+    ['flowchart LR\nA["`**one**`"]', "Markdown in labels"],
+    ["flowchart LR\nA--xB", "circle and cross arrow ends"],
+    ["flowchart LR\nA --o B", "circle and cross arrow ends"],
+    ["flowchart LR\nA---->B", "link lengths"],
+    ["flowchart LR\nA-..->B", "link lengths"],
+    ["flowchart LR\nA[one]-->B\nA[two]", "labels a later line replaces"],
+  ])("%s: %s", (source, lost) => expect(losses(source)).toEqual([lost]));
+
+  it.each(samples)("%s: nothing once the canvas has written it", (_, source) => {
+    expect(losses(write(graphOf(source)))).toEqual([]);
+  });
+  it("does not take a label or a title for one", () => {
+    expect(losses('---\ntitle: a\n---\nflowchart LR\nA["--x ----> %% style"] -->|"==o"| B\nB---C\nC-.->A\nA==>C')).toEqual([]);
+  });
+  it("says nothing about text that cannot be read", () => expect(losses("flowchart LR\nA -->")).toEqual([]));
 });
 
 describe("layout", () => {

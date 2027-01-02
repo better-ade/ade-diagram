@@ -1,7 +1,7 @@
 {
   "name": "ade-diagram",
-  "version": "0.2.0",
-  "description": "Turn a Mermaid flowchart into a draft spec prompt. Deterministic, offline, no dependencies.",
+  "version": "0.3.0",
+  "description": "Turn a Mermaid flowchart into a draft spec prompt, and draw one. Deterministic, offline, no dependencies.",
   "license": "MIT",
   "private": true,
   "type": "module",
@@ -12,14 +12,19 @@
     ".": {
       "types": "./dist/index.d.ts",
       "import": "./dist/index.js"
-    }
+    },
+    "./canvas": {
+      "types": "./dist/canvas/canvas.d.ts",
+      "import": "./dist/canvas/canvas.js"
+    },
+    "./canvas.css": "./dist/canvas/canvas.css"
   },
   "files": [
     "dist"
   ],
   "scripts": {
     "build": "tsc -p tsconfig.build.json",
-    "prepack": "npm run build",
+    "prepack": "npm run build && npm --prefix app ci && npm --prefix app run build",
     "test": "vitest run"
   },
   "devDependencies": {

@@ -41,6 +41,21 @@ Questions, Source map). Wording inside sections may change between releases, so 
 
 Draw a workflow or type Mermaid; the prompt is written as you go. Run it with `npm ci && npm run dev` in `app/`.
 
+The canvas is also in the package, for other apps (`app/lib/canvas.d.ts` is its contract):
+
+```ts
+import { losses, mountCanvas, NEW_WORKFLOW } from "ade-diagram/canvas"; // about 560 KB: load it only when needed
+import "ade-diagram/canvas.css";
+const canvas = mountCanvas(host, { text, onChange: (next) => save(next) });
+```
+
+- `host` needs a height and must be visible when a text is drawn: the drawing is fitted to it. Drawing a text never calls `onChange`; the first change rewrites the whole text, so show
+  `losses(text)` to the person before it. Call `commit()` before saving and `destroy()` when done.
+- Text that cannot be read shows its error and cannot be edited.
+- Colours are the `--wf-*` properties in `app/src/canvas.css`, set on any element around it, also while it is open.
+- Works under `script-src 'self'`; needs `style-src 'unsafe-inline'` and `img-src data:`.
+- Ship `dist/canvas/THIRD-PARTY-NOTICES.txt` with your app.
+
 ## ade-terminal "Spec this diagram" (CAP-6, built in the ade-terminal repo)
 
 1. Call `convert` on the current editor content, unsaved changes included.

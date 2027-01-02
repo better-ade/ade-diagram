@@ -27,19 +27,14 @@ button[aria-pressed="true"], button.main { background: var(--teal); color: var(-
 button:disabled { opacity: 0.45; cursor: default; }
 :focus-visible { outline: 3px solid var(--claret); outline-offset: 2px; }
 .work { display: grid; grid-template-columns: minmax(0, 1.7fr) minmax(0, 1fr); gap: 28px; margin-top: 20px; }
-.title { display: flex; align-items: center; gap: 8px; flex: 1 1 240px; font-weight: 600; }
-input { flex: 1; font: inherit; font-weight: 400; min-height: 44px; padding: 0 12px; }
-input, textarea, pre { background: var(--paper); color: var(--ink); border: 1px solid var(--rule); border-radius: 4px; }
+textarea, pre { background: var(--paper); color: var(--ink); border: 1px solid var(--rule); border-radius: 4px; }
 .switch { display: inline-flex; }
 .switch button:first-child { border-radius: 4px 0 0 4px; }
 .switch button:last-child { border-radius: 0 4px 4px 0; border-left: 0; }
-.tools { margin-bottom: 8px; gap: 6px; }
-.tools button { font-size: 14px; padding: 0 11px; }
-/* The canvas stays white in dark mode: its shapes carry their own colours. */
-#canvas { position: relative; height: 560px; overflow: auto; background: #fff; color: #1a1817; border: 1px solid var(--rule); border-radius: 4px; }
-#canvas svg g * { touch-action: none; }
-#canvas .mxCellEditor { background: #fff; color: #1a1817; outline: 2px solid #990f3d; }
-#hint { margin-top: 8px; min-height: 48px; }
+/* The canvas keeps its light colours in dark mode; the buttons around it follow the page. */
+#drawing { --wf-control: var(--teal); --wf-control-ink: var(--bg); --wf-select: #990f3d; }
+#drawing .wf { font-size: 16px; }
+.wf-canvas { flex: none; height: 560px; }
 textarea, pre { display: block; width: 100%; margin: 0 0 10px; padding: 14px; font: 14px/1.5 ui-monospace, Menlo, monospace; overflow: auto; }
 textarea { height: 560px; resize: vertical; white-space: pre; font-size: 16px; }
 pre { height: 660px; font-size: 13px; white-space: pre-wrap; overflow-wrap: anywhere; }
@@ -49,4 +44,4 @@ pre i { font-style: normal; font-weight: 600; color: var(--claret); }
 .error { color: var(--claret); }
 footer { margin-top: 24px; font-size: 14px; }
 @media (max-width: 1000px) { .work { grid-template-columns: minmax(0, 1fr); } }
-@media (max-width: 680px) { #canvas, textarea { height: 420px; } pre { height: 460px; } }
+@media (max-width: 680px) { .wf-canvas { height: 420px; } textarea { height: 420px; } pre { height: 460px; } }
