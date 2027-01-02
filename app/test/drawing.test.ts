@@ -2,7 +2,7 @@ import { readdirSync, readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { convert, parse, type Graph } from "../../src/index.js";
 import { layout, route, type Box } from "../src/layout.js";
-import { losses, write } from "../src/write.js";
+import { losses, plain, write } from "../src/write.js";
 
 const dir = new URL("../../test/fixtures/", import.meta.url);
 const fixtures = readdirSync(dir).filter((f) => f.endsWith(".mmd")).map((f) => [f, readFileSync(new URL(f, dir), "utf8")] as const);
@@ -141,6 +141,30 @@ describe("losses", () => {
     for (const pad of ["\n", " \n", " ", "%%\n"]) losses(pad.repeat(30) + "flowchart LR\nA-->B");
     for (const pad of ["\n", " \n", "%%\n"]) losses(pad.repeat(20000) + "flowchart LR\nA-->B");
     expect(performance.now() - start).toBeLessThan(1000);
+  });
+  it.each([
+    ["dots", ".".repeat(60000)],
+    ["one opener and dots", "<-. " + ".".repeat(60000)],
+    ["openers and dots", "<-. ".repeat(50) + ".".repeat(10000)],
+    ["dotted openers", "<-. ".repeat(15000)],
+    ["thick openers", "<== ".repeat(15000)],
+    ["plain openers", "<-- ".repeat(15000)],
+    ["dashes", "-".repeat(60000)],
+    ["equals signs", "=".repeat(60000)],
+    ["tildes", "~".repeat(60000)],
+    ["line breaks", "<br ".repeat(15000)],
+    ["quotes", '"'.repeat(60000)],
+    ["spaces", "a" + " ".repeat(60000) + "b"],
+  ])("is quick on a comment or a label full of %s", (_, fill) => {
+    const start = performance.now();
+    losses(`flowchart LR\nA-->B\n%% ${fill}`);
+    losses(`flowchart LR\nA[${fill}]-->B`);
+    expect(performance.now() - start).toBeLessThan(500);
+  });
+  it("names the ELK layout after a no-break space", () => expect(losses("\u00A0flowchart-elk LR\nA-->B")).toContain("the ELK layout"));
+  it("keeps a label with one line break inside another", () => {
+    const back = parse(write(graphOf('flowchart LR\nA["x"]')).replace("x", plain("<br<br>>"))).graph!;
+    expect(back.nodes[0]!.label).toBe("br >");
   });
   it("says nothing about text that cannot be read", () => expect(losses("flowchart LR\nA -->")).toEqual([]));
 });

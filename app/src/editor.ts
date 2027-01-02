@@ -1,5 +1,5 @@
 import {
-  type Cell, type CellState, type CellStyle, type ConnectionHandler, EdgeHandlerConfig, type EventObject, getDefaultPlugins, Graph as MaxGraph,
+  type Cell, type CellEditorHandler, type CellState, type CellStyle, type ConnectionHandler, EdgeHandlerConfig, type EventObject, getDefaultPlugins, Graph as MaxGraph,
   HandleConfig, ImageBox, InternalEvent, type InternalMouseEvent, type PanningHandler, Point, Rectangle, UndoManager, VertexHandlerConfig,
 } from "@maxgraph/core";
 import type { Edge, Graph, Node, Shape } from "../../src/index.js";
@@ -124,6 +124,11 @@ export class Editor {
     pan.addListener(InternalEvent.PAN_END, () => {
       if (touched && Math.hypot(pan.dx, pan.dy) < 6) graph.setSelectionCell(touched);
     });
+
+    // Command+Enter belongs to the page, as Control+Enter does.
+    const typing = graph.getPlugin<CellEditorHandler>("CellEditorHandler")!;
+    const ends = typing.isStopEditingEvent.bind(typing);
+    typing.isStopEditingEvent = (e) => !e.metaKey && ends(e);
 
     const connect = graph.getPlugin<ConnectionHandler>("ConnectionHandler")!;
     connect.connectImage = new ImageBox("data:image/svg+xml," + encodeURIComponent(ARROW), 24, 24);

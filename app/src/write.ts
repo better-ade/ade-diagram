@@ -18,7 +18,8 @@ const LINK: Record<Edge["style"], Record<Edge["arrow"], string>> = {
 const RESERVED = /^(?:subgraph|end|direction|style|classDef|class|linkStyle|click|accTitle|accDescr)$/;
 
 /** One line, and no double quote (it ends a label in Mermaid) or backtick (it starts a markdown label). */
-export const plain = (text: string): string => text.replace(/<br[ \t]*\/?>|\s+/gi, " ").replace(/ +/g, " ").trim().replace(/["`]/g, "'");
+export const plain = (text: string): string =>
+  text.replace(/<br[ \t]*\/?>|\s+/gi, " ").replace(/<(?=br *\/?>)/gi, "").replace(/ +/g, " ").trim().replace(/["`]/g, "'");
 
 /** The Mermaid text for a drawing. `parse` reads it back as the same graph, with reserved ids renamed. */
 export function write(graph: Omit<Graph, "ignored">): string {
@@ -55,6 +56,24 @@ export function write(graph: Omit<Graph, "ignored">): string {
   return out.join("\n") + "\n";
 }
 
+// Links with their text in the middle that start with "<", and where the reader ends them.
+const TEXT_LINKS = [[/<--(?![->xo])/g, /-{2,}[->xo]/g], [/<==(?![=>xo])/g, /={2,}[=>xo]/g], [/<-\.(?![.-])/g, /(?<!\.)\.+-[>xo]?/g]] as const;
+
+/** Whether such a link on this line ends without an arrowhead. Reads the line once for each kind of link. */
+function headless(line: string): boolean {
+  return TEXT_LINKS.some(([open, close]) => {
+    open.lastIndex = 0;
+    while (open.test(line)) {
+      close.lastIndex = open.lastIndex;
+      const end = close.exec(line);
+      if (!end) return false;
+      if (!/[>xo]$/.test(end[0])) return true;
+      open.lastIndex = close.lastIndex;
+    }
+    return false;
+  });
+}
+
 /** What a text holds that `write` does not put back, in words for the person. */
 export function losses(source: string): string[] {
   const text = source.replace(/^\uFEFF/, "").replace(/\r\n?/g, "\n"); // as the reader does
@@ -68,8 +87,6 @@ export function losses(source: string): string[] {
   const lines = text.split("\n").map((l) => l.trim());
   const first = lines.findIndex((l) => l);
   const titles = lines[first] === "---" ? lines.slice(first + 1, lines.indexOf("---", first + 1)).filter((l) => l.startsWith("title:")) : [];
-  // Links with their text in the middle that start with "<", up to where the reader ends them.
-  const opened = [...bare.matchAll(/<(?:--(?![->xo])[^\n]*?-{2,}[->xo]|==(?![=>xo])[^\n]*?={2,}[=>xo]|-\.(?![.-])[^\n]*?\.+-[>xo]?)/g)];
   const found: [boolean, string][] = [
     [lines.some((l) => /^%%(?!\{)/.test(l)), "comments"],
     [graph.ignored.length > 0, "styling, click actions and settings"],
@@ -78,11 +95,11 @@ export function losses(source: string): string[] {
     [words(graph) !== words(back), "some characters in labels or the title"],
     [titles.length > 1, "all but the last title"],
     [graph.nodes.some((n) => RESERVED.test(n.id)), "shape ids that are Mermaid words"],
-    [/^[ \t]*flowchart-elk\b/m.test(bare), "the ELK layout"],
+    [lines.some((l) => /^flowchart-elk\b/.test(l)), "the ELK layout"],
     // An "o" or "x" before a link is its tail only right after a shape; elsewhere it is a shape's id.
     [/(?:--|==|\.-)[xo]|(?:[\p{L}\p{N}_][ \t]+|[\])}][ \t]*)[xo](?:--|==|-\.)/u.test(bare), "circle and cross arrow ends"],
-    [/<(?:-{3,}|={3,}|-\.+-)(?![->xo=])/.test(bare) || opened.some((m) => !/[>xo]$/.test(m[0])), "arrowheads that Mermaid does not draw"],
-    [/-{3,}>|-{4,}|={3,}>|={4,}|\.{2,}-|~{4,}/.test(bare.replace(/^[ \t]*-+[ \t]*$/gm, "")), "link lengths"],
+    [/<(?:-{3,}|={3,}|-\.+-)(?![->xo=])/.test(bare) || bare.split("\n").some(headless), "arrowheads that Mermaid does not draw"],
+    [/-{3,}>|-{4,}|={3,}>|={4,}|(?<!\.)\.{2,}-|~{4,}/.test(bare.replace(/^[ \t]*-+[ \t]*$/gm, "")), "link lengths"],
     [graph.nodes.some((n) => n.earlierLabels), "labels a later line replaces"],
   ];
   return found.filter(([is]) => is).map(([, what]) => what);

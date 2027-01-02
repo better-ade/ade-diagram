@@ -1,5 +1,5 @@
 import type * as Public from "../lib/canvas.js";
-import { type ConvertError, parse, type ParseResult } from "../../src/index.js";
+import { type ConvertError, type Graph, parse, type ParseResult } from "../../src/index.js";
 import "./canvas.css";
 import { Editor, type Kind } from "./editor.js";
 import { losses } from "./write.js";
@@ -17,6 +17,9 @@ function el<K extends keyof HTMLElementTagNameMap>(tag: K, className: string, at
   made.append(...children);
   return made;
 }
+
+/** Texts that draw the same: a byte order mark, line ends and blank space at the end do not matter. */
+const same = (text: string): string => text.replace(/^\uFEFF/, "").replace(/\r\n?/g, "\n").trimEnd();
 
 const mountCanvas: typeof Public.mountCanvas = (host, options) => {
   const title = el("input", "", { autocomplete: "off", placeholder: "Name this workflow" });
@@ -46,6 +49,8 @@ const mountCanvas: typeof Public.mountCanvas = (host, options) => {
 
   let drawn: string | undefined;
   let error: ConvertError | undefined;
+  let telling = false; // inside the page's onChange, so the editor is still finishing the change
+  let waiting: Graph | undefined; // given there; drawn when the change is finished
   const tell = (why: ConvertError | undefined, what = "") => {
     problem.hidden = !why;
     problem.textContent = why ? what + why.message + (why.line ? ` (line ${why.line})` : "") : "";
@@ -53,12 +58,17 @@ const mountCanvas: typeof Public.mountCanvas = (host, options) => {
   const editor = new Editor(box, {
     onChange(next) {
       // The newer text cannot be drawn. A label or a drag still being finished belongs to the older drawing.
-      if (error) return;
+      if (error || waiting) return;
       const tooLarge = parse(next).error;
       tell(tooLarge, "Not saved. Undo the last change: ");
       if (tooLarge) return;
-      drawn = next;
-      options.onChange(next);
+      drawn = same(next);
+      telling = true;
+      try {
+        options.onChange(next);
+      } finally {
+        telling = false;
+      }
     },
     onHistory(canUndo, canRedo) {
       undo.disabled = !canUndo;
@@ -81,9 +91,15 @@ const mountCanvas: typeof Public.mountCanvas = (host, options) => {
   title.oninput = () => editor.setTitle(title.value);
 
   let gone = false;
+  const draw = (graph: Graph) => {
+    waiting = undefined;
+    editor.load(graph);
+    title.value = graph.title ?? "";
+  };
   const setText: Public.WorkflowCanvas["setText"] = (given) => {
-    const text = given.replace(/\r\n?/g, "\n");
+    const text = same(given);
     if (gone || text === drawn) return undefined;
+    waiting = undefined;
     const read: ParseResult = text.trim() ? parse(text) : { graph: { direction: "LR", nodes: [], edges: [], subgraphs: [], ignored: [] } };
     error = read.error;
     // Text that cannot be drawn must not be edited here: the first change would replace it with an older drawing.
@@ -91,8 +107,10 @@ const mountCanvas: typeof Public.mountCanvas = (host, options) => {
     tell(error);
     drawn = error ? undefined : text;
     if (!read.graph) return error;
-    editor.load(read.graph);
-    title.value = read.graph.title ?? "";
+    if (telling) {
+      const graph = (waiting = read.graph);
+      queueMicrotask(() => { if (!gone && waiting === graph) draw(graph); });
+    } else draw(read.graph);
     return undefined;
   };
   setText(options.text);

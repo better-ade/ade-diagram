@@ -8,7 +8,7 @@ const CSP = "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src
 const HTML = '<!doctype html><link rel="stylesheet" href="/embed/canvas.css"><div id="host" style="height:700px"></div>';
 const FLOW = 'flowchart LR\n  %% kept until the first change\n  a(["Start"]) --> b["Pay"]\n';
 
-type Embed = { canvas: WorkflowCanvas; changes: string[]; mount(text: string): void };
+type Embed = { canvas: WorkflowCanvas; changes: string[]; mount(text: string): void; then?(text: string): void };
 type Win = Window & { embed: Embed };
 
 async function open(page: Page, text: string): Promise<App> {
@@ -26,7 +26,7 @@ async function open(page: Page, text: string): Promise<App> {
     const lib = (await import("/embed/canvas.js" as string)) as typeof import("../lib/canvas.js");
     const embed: Embed = {
       canvas: undefined!, changes: [],
-      mount(next) { this.canvas = lib.mountCanvas(document.getElementById("host")!, { text: next, onChange: (t) => this.changes.push(t) }); },
+      mount(next) { this.canvas = lib.mountCanvas(document.getElementById("host")!, { text: next, onChange: (t) => { this.changes.push(t); this.then?.(t); } }); },
     };
     (window as unknown as Win).embed = embed;
     embed.mount(first);
@@ -215,5 +215,79 @@ test("a shortcut with Command or Control that the canvas does not use reaches th
   await page.keyboard.press("ControlOrMeta+Enter");
   expect(await page.evaluate(() => (window as unknown as { seen: string[] }).seen)).toContain("Enter");
   expect(await changes(page)).toEqual([]);
+  app.clean();
+});
+
+test("other text set from inside onChange is drawn after the edit, and no older drawing comes back", async ({ page }) => {
+  const app = await open(page, FLOW);
+  await page.evaluate(() => {
+    const { embed } = window as unknown as Win;
+    embed.then = (t) => void embed.canvas.setText(t.replace("Pay now", "Host text"));
+  });
+  const undo = page.getByRole("button", { name: "Undo", exact: true });
+  await app.pick("Pay");
+  await app.name("Pay now");
+  await expect(app.label("Host text")).toBeVisible();
+  await expect(undo).toBeDisabled();
+  expect(await changes(page)).toHaveLength(1);
+  await app.press("+ End");
+  expect((await changes(page)).at(-1)).toMatch(/"Host text"[^]*"End"/);
+  // The same from an Undo.
+  await page.evaluate(() => {
+    const { embed } = window as unknown as Win;
+    embed.then = (t) => void embed.canvas.setText(t.replace("Host text", "From undo"));
+  });
+  await undo.click();
+  await expect(app.label("From undo")).toBeVisible();
+  await expect(undo).toBeDisabled();
+  await expect(page.getByRole("button", { name: "Redo", exact: true })).toBeDisabled();
+  await app.pick("From undo");
+  await app.press("Delete");
+  expect((await changes(page)).at(-1)).not.toMatch(/Host text|From undo|"End"/);
+  app.clean();
+});
+
+test("text that cannot be drawn, or destroy, from inside onChange ends the edit cleanly", async ({ page }) => {
+  const app = await open(page, FLOW);
+  await page.evaluate(() => {
+    const { embed } = window as unknown as Win;
+    embed.then = () => void embed.canvas.setText("flowchart LR\nA -->");
+  });
+  await app.press("+ Step");
+  await expect(page.getByRole("alert")).toContainText("(line 2)");
+  await page.evaluate((t) => {
+    const { embed } = window as unknown as Win;
+    embed.then = () => embed.canvas.destroy();
+    embed.canvas.setText(t);
+  }, FLOW);
+  await expect(app.label("Pay")).toBeVisible();
+  await app.press("+ Step");
+  expect(await page.locator("#host").innerHTML()).toBe("");
+  expect(await changes(page)).toHaveLength(2);
+  app.clean();
+});
+
+test("a change passed back trimmed, or with a byte order mark, keeps the undo history", async ({ page }) => {
+  const app = await open(page, FLOW);
+  await page.evaluate(() => {
+    const { embed } = window as unknown as Win;
+    embed.then = (t) => void embed.canvas.setText("\uFEFF" + t.trimEnd());
+  });
+  await app.press("+ Step");
+  await expect(page.getByRole("button", { name: "Undo", exact: true })).toBeEnabled();
+  app.clean();
+});
+
+test("Command+Enter and Control+Enter reach the page while a label is typed", async ({ page }) => {
+  const app = await open(page, FLOW);
+  await page.evaluate(() => {
+    const seen: string[] = ((window as unknown as { seen: string[] }).seen = []);
+    document.addEventListener("keydown", (e) => { if (e.key === "Enter") seen.push(e.metaKey ? "meta" : "control"); });
+  });
+  await app.pick("Pay");
+  await app.press("Rename");
+  await page.keyboard.press("Meta+Enter");
+  await page.keyboard.press("Control+Enter");
+  expect(await page.evaluate(() => (window as unknown as { seen: string[] }).seen)).toEqual(["meta", "control"]);
   app.clean();
 });
